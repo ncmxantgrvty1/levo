@@ -1,0 +1,209 @@
+"use client";
+
+import React, { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  Building2,
+  Layers,
+  Loader2,
+  Lock,
+  Mail,
+} from "lucide-react";
+import {
+  isSupabaseConfigured,
+  tryCreateBrowserClient,
+} from "@/lib/supabase/client";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const supabaseReady = isSupabaseConfigured();
+
+  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) {
+      setError(
+        "Supabase aún no está configurado en .env.local. Puedes explorar el sistema en modo demo."
+      );
+      return;
+    }
+
+    setLoading(true);
+    try {
+      if (mode === "login") {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInError) {
+          setError(signInError.message);
+          return;
+        }
+        router.push("/dashboard");
+        router.refresh();
+      } else {
+        const { error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (signUpError) {
+          setError(signUpError.message);
+          return;
+        }
+        setNotice(
+          "Cuenta creada. Revisa tu correo para confirmar o inicia sesión si la confirmación está desactivada."
+        );
+        setMode("login");
+      }
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
+      <div className="w-full max-w-md space-y-6">
+        <div className="text-center space-y-2">
+          <div className="inline-flex h-12 w-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 items-center justify-center text-sky-400 mx-auto">
+            <Layers className="h-6 w-6" />
+          </div>
+          <h1 className="text-2xl font-bold tracking-tight text-white">levo</h1>
+          <p className="text-sm text-slate-400">
+            Control de instalación de vidrio y aluminio en obra y gerencia
+          </p>
+        </div>
+
+        <div className="bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 space-y-5">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100">
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setError(null);
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                mode === "login"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Iniciar sesión
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMode("signup");
+                setError(null);
+              }}
+              className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
+                mode === "signup"
+                  ? "bg-white text-slate-900 shadow-2xs"
+                  : "text-slate-500 hover:text-slate-800"
+              }`}
+            >
+              Crear cuenta
+            </button>
+          </div>
+
+          {!supabaseReady && (
+            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+              Variables de Supabase no detectadas. Configura{" "}
+              <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
+              <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
+              para habilitar autenticación real.
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Correo corporativo
+              </label>
+              <div className="relative">
+                <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="residente@empresa.pe"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                Contraseña
+              </label>
+              <div className="relative">
+                <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="••••••••"
+                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            </div>
+
+            {error && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                {error}
+              </div>
+            )}
+
+            {notice && (
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                {notice}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+            >
+              {loading ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  Procesando...
+                </>
+              ) : (
+                <>
+                  {mode === "login" ? "Entrar a levo" : "Registrar usuario"}
+                  <ArrowRight className="h-4 w-4" />
+                </>
+              )}
+            </button>
+          </form>
+
+          <div className="pt-3 border-t border-slate-200">
+            <Link
+              href="/dashboard"
+              className="w-full h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+            >
+              <Building2 className="h-4 w-4 text-sky-600" />
+              Explorar panel demo sin iniciar sesión
+            </Link>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

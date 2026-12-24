@@ -1,0 +1,230 @@
+"use client";
+
+import React from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import {
+  Building2,
+  ClipboardList,
+  Layers,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  MapPin,
+} from "lucide-react";
+import { tryCreateBrowserClient } from "@/lib/supabase/client";
+
+interface AppShellProps {
+  children: React.ReactNode;
+  activeProyectoId?: string;
+  userEmail?: string | null;
+  isDemoMode?: boolean;
+  title?: string;
+  subtitle?: string;
+}
+
+export function AppShell({
+  children,
+  activeProyectoId = "11111111-1111-4111-8111-111111111101",
+  userEmail,
+  isDemoMode = false,
+  title,
+  subtitle,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+
+  const navItems = [
+    {
+      href: "/dashboard",
+      label: "Gerencia",
+      shortLabel: "Gerencia",
+      icon: LayoutDashboard,
+      active: pathname === "/dashboard" || pathname === "/",
+    },
+    {
+      href: `/obras/${activeProyectoId}`,
+      label: "Planos en obra",
+      shortLabel: "Planos",
+      icon: MapPin,
+      active: pathname.startsWith("/obras/"),
+    },
+    {
+      href: "/actividades",
+      label: "Actividades y retrasos",
+      shortLabel: "Actividades",
+      icon: ClipboardList,
+      active: pathname.startsWith("/actividades"),
+    },
+  ];
+
+  async function handleSignOut() {
+    const supabase = tryCreateBrowserClient();
+    if (supabase) {
+      await supabase.auth.signOut();
+    }
+    router.push("/login");
+    router.refresh();
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
+      {/* Sidebar Desktop */}
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 text-slate-100 border-r border-slate-800 z-30">
+        <div className="flex items-center gap-3 px-5 h-16 border-b border-slate-800">
+          <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div>
+            <span className="text-lg font-bold tracking-tight text-white">levo</span>
+            <p className="text-[11px] text-slate-400 leading-none">
+              Vidrio &amp; Aluminio
+            </p>
+          </div>
+        </div>
+
+        <nav className="flex-1 px-3 py-4 space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                  item.active
+                    ? "bg-sky-500/15 text-sky-300 border border-sky-500/30"
+                    : "text-slate-300 hover:bg-slate-800/80 hover:text-white border border-transparent"
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-3 border-t border-slate-800 space-y-2">
+          {isDemoMode && (
+            <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
+              Modo demo local activo. Conecta Supabase en{" "}
+              <code className="font-mono">.env.local</code> para persistencia real.
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-800/60">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-slate-200 truncate">
+                {userEmail ?? "Supervisor en obra"}
+              </p>
+              <p className="text-[11px] text-slate-400">
+                {userEmail ? "Sesión Supabase" : "Vista previa"}
+              </p>
+            </div>
+            {userEmail ? (
+              <button
+                type="button"
+                onClick={handleSignOut}
+                title="Cerrar sesión"
+                className="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700 transition-colors"
+              >
+                <LogOut className="h-4 w-4" />
+              </button>
+            ) : (
+              <Link
+                href="/login"
+                title="Iniciar sesión"
+                className="p-2 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-slate-700 transition-colors"
+              >
+                <LogIn className="h-4 w-4" />
+              </Link>
+            )}
+          </div>
+        </div>
+      </aside>
+
+      {/* Top Header Mobile / Tablet */}
+      <header className="md:hidden sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-4 h-14 flex items-center justify-between">
+        <Link href="/dashboard" className="flex items-center gap-2.5">
+          <div className="h-8 w-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400">
+            <Layers className="h-4 w-4" />
+          </div>
+          <div className="leading-tight">
+            <span className="font-bold text-base tracking-tight">levo</span>
+            {title && (
+              <p className="text-[11px] text-slate-300 truncate max-w-[190px]">
+                {title}
+              </p>
+            )}
+          </div>
+        </Link>
+
+        <div className="flex items-center gap-2">
+          {isDemoMode && (
+            <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
+              Demo
+            </span>
+          )}
+          <Link
+            href="/login"
+            className="touch-target flex items-center justify-center rounded-lg px-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+          >
+            <Building2 className="h-4 w-4 mr-1 text-sky-400" />
+            {userEmail ? "Cuenta" : "Acceder"}
+          </Link>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <div className="flex-1 md:pl-64 flex flex-col min-w-0 pb-20 md:pb-8">
+        {(title || subtitle) && (
+          <div className="hidden md:block bg-white border-b border-slate-200 px-6 lg:px-8 py-4">
+            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+              <div>
+                {title && (
+                  <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+                    {title}
+                  </h1>
+                )}
+                {subtitle && (
+                  <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>
+                )}
+              </div>
+              {isDemoMode && (
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                  <span className="h-2 w-2 rounded-full bg-amber-500" />
+                  Datos de ejemplo (sin conexión Supabase)
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+
+        <main className="flex-1 px-4 py-4 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
+          {children}
+        </main>
+      </div>
+
+      {/* Bottom Navigation Mobile / Tablet (uso con una mano en obra) */}
+      <nav
+        aria-label="Navegación principal móvil"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg flex items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)]"
+      >
+        {navItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              className={`flex-1 flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition-colors ${
+                item.active ? "text-sky-600" : "text-slate-500 hover:text-slate-900"
+              }`}
+            >
+              <Icon className={`h-5 w-5 ${item.active ? "stroke-[2.4]" : ""}`} />
+              <span>{item.shortLabel}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    </div>
+  );
+}

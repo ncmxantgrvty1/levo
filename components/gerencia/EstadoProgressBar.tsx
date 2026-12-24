@@ -1,0 +1,140 @@
+"use client";
+
+import React from "react";
+import {
+  ESTADO_META,
+  ESTADOS_ORDEN,
+  type Elemento,
+  type EstadoElemento,
+} from "@/lib/types/levo";
+
+interface EstadoProgressBarProps {
+  elementos: Elemento[];
+  selectedEstado?: EstadoElemento | "todos";
+  onSelectEstado?: (estado: EstadoElemento | "todos") => void;
+  title?: string;
+}
+
+export function EstadoProgressBar({
+  elementos,
+  selectedEstado = "todos",
+  onSelectEstado,
+  title = "Avance físico multi-estado",
+}: EstadoProgressBarProps) {
+  const total = elementos.length;
+
+  const conteos = ESTADOS_ORDEN.reduce<Record<EstadoElemento, number>>(
+    (acc, estado) => {
+      acc[estado] = elementos.filter((e) => e.estado === estado).length;
+      return acc;
+    },
+    {
+      pendiente: 0,
+      en_sitio: 0,
+      en_proceso: 0,
+      instalado: 0,
+      observado: 0,
+    }
+  );
+
+  const instaladosPct =
+    total > 0 ? Math.round((conteos.instalado / total) * 100) : 0;
+
+  return (
+    <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900">
+            {title}
+          </h2>
+          <p className="text-xs text-slate-500">
+            {total} {total === 1 ? "elemento registrado" : "elementos registrados"}
+          </p>
+        </div>
+
+        <div className="flex items-baseline gap-1.5">
+          <span className="text-2xl font-bold text-emerald-600 tabular-nums">
+            {instaladosPct}%
+          </span>
+          <span className="text-xs font-medium text-slate-500">instalado</span>
+        </div>
+      </div>
+
+      {/* Barra apilada multi-estado */}
+      <div
+        className="h-4 w-full rounded-full bg-slate-100 overflow-hidden flex border border-slate-200/80"
+        role="img"
+        aria-label={`Avance: ${instaladosPct}% instalado de ${total} elementos`}
+      >
+        {total === 0 ? (
+          <div className="h-full w-full bg-slate-100" />
+        ) : (
+          ESTADOS_ORDEN.map((estado) => {
+            const count = conteos[estado];
+            if (count === 0) return null;
+            const widthPct = (count / total) * 100;
+            const meta = ESTADO_META[estado];
+            const isDimmed =
+              selectedEstado !== "todos" && selectedEstado !== estado;
+
+            return (
+              <button
+                key={estado}
+                type="button"
+                onClick={() =>
+                  onSelectEstado?.(selectedEstado === estado ? "todos" : estado)
+                }
+                style={{ width: `${widthPct}%` }}
+                title={`${meta.label}: ${count} (${Math.round(widthPct)}%)`}
+                className={`${meta.barClass} h-full transition-opacity ${
+                  onSelectEstado ? "cursor-pointer hover:opacity-90" : "cursor-default"
+                } ${isDimmed ? "opacity-30" : "opacity-100"}`}
+              />
+            );
+          })
+        )}
+      </div>
+
+      {/* Leyenda táctil interactiva */}
+      <div className="mt-4 grid grid-cols-2 sm:grid-cols-5 gap-2">
+        {ESTADOS_ORDEN.map((estado) => {
+          const count = conteos[estado];
+          const pct = total > 0 ? Math.round((count / total) * 100) : 0;
+          const meta = ESTADO_META[estado];
+          const isSelected = selectedEstado === estado;
+
+          return (
+            <button
+              key={estado}
+              type="button"
+              onClick={() =>
+                onSelectEstado?.(isSelected ? "todos" : estado)
+              }
+              disabled={!onSelectEstado}
+              className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all ${
+                isSelected
+                  ? `${meta.badgeClass} ring-2 ${meta.ringClass}`
+                  : "bg-slate-50/70 border-slate-200 hover:bg-slate-100/80"
+              } ${onSelectEstado ? "cursor-pointer" : "cursor-default"}`}
+            >
+              <div className="flex items-center gap-2 min-w-0">
+                <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${meta.dotClass}`} />
+                <span className="text-xs font-medium text-slate-700 truncate">
+                  {meta.label}
+                </span>
+              </div>
+              <div className="text-right shrink-0">
+                <span className="text-xs font-bold text-slate-900 tabular-nums">
+                  {count}
+                </span>
+                <span className="text-[10px] text-slate-500 ml-1 tabular-nums">
+                  ({pct}%)
+                </span>
+              </div>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
