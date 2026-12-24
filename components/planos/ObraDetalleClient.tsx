@@ -17,9 +17,9 @@ import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
 import { PlanoViewer } from "@/components/planos/PlanoViewer";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
-  ESTADO_META,
   ESTADOS_ORDEN,
-  TIPO_META,
+  getEstadoMeta,
+  getTipoMeta,
   type Elemento,
   type EstadoElemento,
   type GeminiElementoSugerido,
@@ -434,7 +434,7 @@ export function ObraDetalleClient({
               Todos
             </button>
             {ESTADOS_ORDEN.map((estado) => {
-              const meta = ESTADO_META[estado];
+              const meta = getEstadoMeta(estado);
               const active = estadoFiltro === estado;
               return (
                 <button
@@ -484,7 +484,8 @@ export function ObraDetalleClient({
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {elementosDelPlano.map((el) => {
-                const meta = ESTADO_META[el.estado];
+                const meta = getEstadoMeta(el?.estado);
+                const tipoMeta = getTipoMeta(el?.tipo);
                 return (
                   <button
                     key={el.id}
@@ -510,7 +511,7 @@ export function ObraDetalleClient({
                       </span>
                     </div>
                     <p className="text-xs text-slate-600 mt-1">
-                      {TIPO_META[el.tipo].label} · {el.zona} · {el.dimensiones}
+                      {tipoMeta.label} · {el.zona} · {el.dimensiones}
                     </p>
                     {el.motivo_retraso && (
                       <p className="text-[11px] text-rose-700 font-medium mt-1 truncate">

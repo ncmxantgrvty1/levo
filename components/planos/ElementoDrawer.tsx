@@ -13,10 +13,10 @@ import {
   X,
 } from "lucide-react";
 import {
-  ESTADO_META,
   ESTADOS_ORDEN,
   MOTIVOS_RETRASO_COMUNES,
-  TIPO_META,
+  getEstadoMeta,
+  getTipoMeta,
   type Elemento,
   type EstadoElemento,
   type HistorialElemento,
@@ -91,8 +91,8 @@ function ElementoDrawerContent({
   const [saving, setSaving] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
 
-  const tipoMeta = TIPO_META[elemento.tipo];
-  const estadoActualMeta = ESTADO_META[elemento.estado];
+  const tipoMeta = getTipoMeta(elemento?.tipo);
+  const estadoActualMeta = getEstadoMeta(elemento?.estado);
   const historialElemento = historial.filter(
     (h) => h.elemento_id === elemento.id
   );
@@ -110,12 +110,13 @@ function ElementoDrawerContent({
             ? elemento.fecha_instalacion ?? todayIso
             : elemento.fecha_instalacion,
       };
+      const nuevoEstadoLabel = getEstadoMeta(nuevoEstado).label;
       await onUpdateElemento(elemento.id, patch, {
-        comentario: `Estado actualizado en obra a "${ESTADO_META[nuevoEstado].label}"`,
+        comentario: `Estado actualizado en obra a "${nuevoEstadoLabel}"`,
         motivo_retraso: nuevoEstado === "observado" ? motivoRetraso || null : null,
         evidencia_url: evidenciaUrl,
       });
-      setFeedback(`Estado cambiado a ${ESTADO_META[nuevoEstado].label}`);
+      setFeedback(`Estado cambiado a ${nuevoEstadoLabel}`);
     } finally {
       setSaving(false);
     }
@@ -283,7 +284,7 @@ function ElementoDrawerContent({
 
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {ESTADOS_ORDEN.map((estado) => {
-                const meta = ESTADO_META[estado];
+                const meta = getEstadoMeta(estado);
                 const isActive = elemento.estado === estado;
 
                 return (
@@ -458,7 +459,7 @@ function ElementoDrawerContent({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-semibold text-slate-800">
-                        {ESTADO_META[h.estado_nuevo].label}
+                        {getEstadoMeta(h?.estado_nuevo).label}
                       </span>
                       <span className="text-[11px] text-slate-400">
                         {new Date(h.created_at).toLocaleDateString("es-PE", {

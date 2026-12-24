@@ -11,7 +11,12 @@ import {
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
-import { ESTADO_META, type Elemento, type Plano } from "@/lib/types/levo";
+import {
+  ESTADO_META,
+  getEstadoMeta,
+  type Elemento,
+  type Plano,
+} from "@/lib/types/levo";
 
 interface PlanoViewerProps {
   plano: Plano | null;
@@ -222,7 +227,7 @@ export function PlanoViewer({
           {/* Capa de marcadores posicionados en porcentaje */}
           <div className="absolute inset-0 pointer-events-none">
             {elementos.map((el) => {
-              const meta = ESTADO_META[el.estado];
+              const meta = getEstadoMeta(el?.estado);
               const isSelected = el.id === selectedElementoId;
 
               return (
@@ -261,17 +266,18 @@ export function PlanoViewer({
       <div className="px-4 py-2 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
         <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
           {(Object.keys(ESTADO_META) as Array<keyof typeof ESTADO_META>).map(
-            (estado) => (
-              <span
-                key={estado}
-                className="inline-flex items-center gap-1 whitespace-nowrap"
-              >
+            (estado) => {
+              const meta = getEstadoMeta(estado);
+              return (
                 <span
-                  className={`h-2.5 w-2.5 rounded-full ${ESTADO_META[estado].dotClass}`}
-                />
-                {ESTADO_META[estado].label}
-              </span>
-            )
+                  key={estado}
+                  className="inline-flex items-center gap-1 whitespace-nowrap"
+                >
+                  <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} />
+                  {meta.label}
+                </span>
+              );
+            }
           )}
         </div>
         <span className="inline-flex items-center gap-1 text-slate-400">

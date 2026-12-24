@@ -174,6 +174,32 @@ export const TIPO_META: Record<TipoElemento, { label: string; shortLabel: string
   muro_cortina: { label: "Muro cortina", shortLabel: "MC" },
 };
 
+/** Devuelve metadatos de estado con respaldo seguro ante valores nulos o desconocidos. */
+export function getEstadoMeta(estado?: string | null): EstadoMeta {
+  if (estado && Object.prototype.hasOwnProperty.call(ESTADO_META, estado)) {
+    return ESTADO_META[estado as EstadoElemento];
+  }
+  return {
+    ...ESTADO_META.pendiente,
+    label: estado?.trim() || ESTADO_META.pendiente.label,
+    shortLabel: estado?.trim() || ESTADO_META.pendiente.shortLabel,
+  };
+}
+
+/** Devuelve metadatos de tipo con respaldo seguro ante valores nulos o desconocidos. */
+export function getTipoMeta(
+  tipo?: string | null
+): { label: string; shortLabel: string } {
+  if (tipo && Object.prototype.hasOwnProperty.call(TIPO_META, tipo)) {
+    return TIPO_META[tipo as TipoElemento];
+  }
+  const clean = tipo?.trim();
+  return {
+    label: clean || "Elemento",
+    shortLabel: clean ? clean.slice(0, 2).toUpperCase() : "EL",
+  };
+}
+
 export const MOTIVOS_RETRASO_COMUNES: string[] = [
   "Vano fuera de plomo / nivel",
   "Frente de obra bloqueado por otro gremio",

@@ -10,7 +10,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  TIPO_META,
+  getTipoMeta,
   type GeminiElementoSugerido,
   type ParsePlanoResponse,
 } from "@/lib/types/levo";
@@ -255,7 +255,7 @@ export function GeminiPlanoImporter({
                             {el.codigo}
                           </span>
                           <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 font-medium text-slate-700">
-                            {TIPO_META[el.tipo]?.label ?? el.tipo}
+                            {getTipoMeta(el?.tipo).label}
                           </span>
                           <span className="text-xs text-slate-600">
                             {el.piso} · {el.zona}
