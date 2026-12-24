@@ -1,224 +1,186 @@
-import { NextResponse } from "next/server";
-import { GoogleGenAI, Type, type Schema } from "@google/genai";
-import type {
-  GeminiElementoSugerido,
-  ParsePlanoResponse,
-  TipoElemento,
-} from "@/lib/types/levo";
+import { NextRequest, NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
 
-export const runtime = "nodejs";
+const MODEL_NAME =
+  process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
-
-const ELEMENTOS_RESPONSE_SCHEMA: Schema = {
-  type: Type.OBJECT,
-  properties: {
-    resumen: {
-      type: Type.STRING,
-      description:
-        "Breve resumen de los elementos de vidrio y aluminio identificados.",
-    },
-    elementos: {
-      type: Type.ARRAY,
-      items: {
-        type: Type.OBJECT,
-        properties: {
-          codigo: {
-            type: Type.STRING,
-            description: "Código identificador del vano o elemento (ej. V-101, M-202, MC-01).",
-          },
-          tipo: {
-            type: Type.STRING,
-            description:
-              "Debe ser exactamente uno de: ventana, mampara, puerta, muro_cortina.",
-          },
-          piso: {
-            type: Type.STRING,
-            description: "Nivel o piso (ej. Piso 01, Piso 02, Azotea).",
-          },
-          zona: {
-            type: Type.STRING,
-            description: "Frente, eje o zona (ej. Norte, Sur, Hall Este).",
-          },
-          dimensiones: {
-            type: Type.STRING,
-            description: "Ancho x alto con unidad (ej. 2400 x 1500 mm).",
-          },
-          especificacion: {
-            type: Type.STRING,
-            description: "Serie de aluminio, tipo de cristal o notas técnicas.",
-          },
-        },
-        required: ["codigo", "tipo", "piso", "zona", "dimensiones"],
-      },
-    },
-  },
-  required: ["resumen", "elementos"],
-};
-
-const VALID_TIPOS = new Set<TipoElemento>([
-  "ventana",
-  "mampara",
-  "puerta",
-  "muro_cortina",
-]);
-
-function normalizeTipo(raw: unknown): TipoElemento {
-  const val = String(raw ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/\s+/g, "_");
-  if (VALID_TIPOS.has(val as TipoElemento)) {
-    return val as TipoElemento;
-  }
-  if (val.includes("muro") || val.includes("cortina") || val.includes("fachada")) {
-    return "muro_cortina";
-  }
-  if (val.includes("mampara") || val.includes("corrediza")) {
-    return "mampara";
-  }
-  if (val.includes("puerta")) {
-    return "puerta";
-  }
-  return "ventana";
+interface ElementoSugerido {
+  codigo: string;
+  tipo: string;
+  piso: string;
+  zona: string;
+  ancho_mm?: number | null;
+  alto_mm?: number | null;
+  descripcion?: string;
 }
 
-function sanitizeElementos(rawList: unknown): GeminiElementoSugerido[] {
-  if (!Array.isArray(rawList)) return [];
+function formatGeminiError(err: unknown): { status: number; message: string } {
+  const raw = err instanceof Error ? err.message : String(err ?? "");
 
-  return rawList
-    .map((item, idx): GeminiElementoSugerido | null => {
-      if (!item || typeof item !== "object") return null;
-      const obj = item as Record<string, unknown>;
-      const codigo = String(obj.codigo ?? `EL-${idx + 1}`).trim();
-      if (!codigo) return null;
+  if (raw.includes("404") || raw.includes("NOT_FOUND")) {
+    return {
+      status: 404,
+      message: `El modelo "${MODEL_NAME}" no está disponible en este proyecto de Gemini. Verifica GEMINI_MODEL en tus variables de entorno.`,
+    };
+  }
 
-      return {
-        codigo,
-        tipo: normalizeTipo(obj.tipo),
-        piso: String(obj.piso ?? "Piso 01").trim() || "Piso 01",
-        zona: String(obj.zona ?? "General").trim() || "General",
-        dimensiones:
-          String(obj.dimensiones ?? "Por definir").trim() || "Por definir",
-        especificacion: obj.especificacion
-          ? String(obj.especificacion).trim()
-          : undefined,
-      };
-    })
-    .filter((item): item is GeminiElementoSugerido => item !== null);
+  if (raw.includes("401") || raw.includes("403") || raw.includes("API_KEY")) {
+    return {
+      status: 401,
+      message:
+        "La clave GEMINI_API_KEY no es válida o no tiene permisos para este endpoint.",
+    };
+  }
+
+  if (raw.includes("429") || raw.includes("RESOURCE_EXHAUSTED")) {
+    return {
+      status: 429,
+      message:
+        "Se alcanzó el límite temporal de solicitudes a Gemini. Intenta nuevamente en unos momentos.",
+    };
+  }
+
+  return {
+    status: 500,
+    message:
+      "No se pudo analizar el plano con Gemini. Intenta nuevamente o revisa el formato del archivo.",
+  };
 }
 
-export async function POST(request: Request) {
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json(
-      {
-        error:
-          "Falta GEMINI_API_KEY en las variables de entorno del servidor.",
-      },
-      { status: 500 }
-    );
-  }
+function extractJsonFromText(text: string): { elementos: ElementoSugerido[] } {
+  const trimmed = text.trim();
+  if (!trimmed) return { elementos: [] };
+
+  // Elimina posibles bloques ```json ... ``` que devuelva el modelo
+  const cleaned = trimmed
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/i, "")
+    .trim();
 
   try {
-    const contentType = request.headers.get("content-type") ?? "";
-    let texto = "";
-    let filePart: { inlineData: { data: string; mimeType: string } } | null =
-      null;
-
-    if (contentType.includes("multipart/form-data")) {
-      const formData = await request.formData();
-      const rawText = formData.get("texto");
-      if (typeof rawText === "string") {
-        texto = rawText;
-      }
-
-      const file = formData.get("file");
-      if (file instanceof File && file.size > 0) {
-        const maxBytes = 15 * 1024 * 1024;
-        if (file.size > maxBytes) {
-          return NextResponse.json(
-            { error: "El archivo supera el límite de 15 MB." },
-            { status: 400 }
-          );
+    const parsed = JSON.parse(cleaned);
+    if (Array.isArray(parsed)) {
+      return { elementos: parsed };
+    }
+    if (parsed && Array.isArray(parsed.elementos)) {
+      return { elementos: parsed.elementos };
+    }
+    return { elementos: [] };
+  } catch {
+    // Intenta rescatar el primer objeto JSON válido dentro del texto
+    const match = cleaned.match(/\{[\s\S]*\}/);
+    if (match) {
+      try {
+        const parsed = JSON.parse(match[0]);
+        if (parsed && Array.isArray(parsed.elementos)) {
+          return { elementos: parsed.elementos };
         }
-
-        const buffer = Buffer.from(await file.arrayBuffer());
-        filePart = {
-          inlineData: {
-            data: buffer.toString("base64"),
-            mimeType: file.type || "application/pdf",
-          },
-        };
-      }
-    } else {
-      const body = (await request.json().catch(() => ({}))) as {
-        texto?: string;
-      };
-      if (typeof body.texto === "string") {
-        texto = body.texto;
+      } catch {
+        return { elementos: [] };
       }
     }
+    return { elementos: [] };
+  }
+}
 
-    if (!texto.trim() && !filePart) {
+export async function POST(req: NextRequest) {
+  try {
+    const apiKey = process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      return NextResponse.json(
+        { error: "Falta configurar GEMINI_API_KEY en el servidor." },
+        { status: 500 }
+      );
+    }
+
+    const contentType = req.headers.get("content-type") ?? "";
+    let texto = "";
+    let file: File | null = null;
+
+    if (contentType.includes("multipart/form-data")) {
+      const formData = await req.formData();
+      texto = String(
+        formData.get("texto") ??
+        formData.get("text") ??
+        formData.get("notas") ??
+        ""
+      ).trim();
+
+      const candidate =
+        formData.get("archivo") ??
+        formData.get("file") ??
+        formData.get("plano");
+
+      if (
+        candidate &&
+        typeof candidate === "object" &&
+        "arrayBuffer" in candidate &&
+        (candidate as File).size > 0
+      ) {
+        file = candidate as File;
+      }
+    } else {
+      const body = await req.json().catch(() => ({}));
+      texto = String(body?.texto ?? body?.text ?? body?.notas ?? "").trim();
+    }
+
+    if (!texto && !file) {
       return NextResponse.json(
         {
           error:
-            "Debes enviar texto del cuadro de vanos o un archivo (PDF/imagen) del plano.",
+            "Debes adjuntar un plano (PDF/imagen) o pegar el texto del cuadro de vanos.",
         },
         { status: 400 }
       );
     }
 
-    const ai = new GoogleGenAI({ apiKey });
+    const contents: Array<
+      string | { inlineData: { data: string; mimeType: string } }
+    > = [];
+
+    if (file) {
+      const buffer = Buffer.from(await file.arrayBuffer());
+      contents.push({
+        inlineData: {
+          data: buffer.toString("base64"),
+          mimeType: file.type || "image/jpeg",
+        },
+      });
+    }
 
     const prompt = [
-      "Eres un especialista en ingeniería y metrados de carpintería de vidrio y aluminio en obra.",
-      "Analiza el archivo o texto adjunto (plano arquitectónico, elevación o cuadro de vanos).",
-      "Extrae todos los elementos de vidrio y aluminio identificables y devuelve únicamente JSON válido según el esquema.",
-      "Reglas:",
-      "- `tipo` debe ser exactamente: ventana, mampara, puerta o muro_cortina.",
-      "- Normaliza `piso` (ej. 'Piso 02') y `zona` (ej. 'Norte', 'Hall Este').",
-      "- Conserva las dimensiones con unidad si existen (ej. '2400 x 1500 mm').",
-      texto.trim() ? `\nTexto proporcionado:\n${texto.trim()}` : "",
+      "Eres un asistente técnico experto en carpintería de vidrio y aluminio en obra.",
+      "Analiza el plano y/o el texto del cuadro de vanos proporcionado.",
+      "Extrae todos los elementos (ventanas, mamparas, puertas, muros cortina, etc.) que identifiques.",
+      "Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin explicaciones adicionales) con esta estructura exacta:",
+      '{"elementos":[{"codigo":"V-402","tipo":"Ventana Proyectante","piso":"Piso 04","zona":"Fachada Norte","ancho_mm":2400,"alto_mm":1500,"descripcion":"Serie 42 DVH"}]}',
+      "Si algún dato numérico no aparece, coloca null. Si no encuentras elementos, responde {\"elementos\":[]}.",
+      texto ? `Texto del cuadro de vanos o notas del plano:\n${texto}` : "",
     ]
       .filter(Boolean)
-      .join("\n");
+      .join("\n\n");
 
-    const contents = filePart ? [prompt, filePart] : [prompt];
+    contents.push(prompt);
 
+    const ai = new GoogleGenAI({ apiKey });
     const response = await ai.models.generateContent({
-      model: DEFAULT_MODEL,
+      model: MODEL_NAME,
       contents,
-      config: {
-        temperature: 0.1,
-        responseMimeType: "application/json",
-        responseSchema: ELEMENTOS_RESPONSE_SCHEMA,
-      },
     });
 
-    const rawJsonText = response.text ?? "{}";
-    const parsed = JSON.parse(rawJsonText) as {
-      resumen?: string;
-      elementos?: unknown;
-    };
+    const rawText = response.text ?? "";
+    const { elementos } = extractJsonFromText(rawText);
 
-    const elementos = sanitizeElementos(parsed.elementos);
-    const payload: ParsePlanoResponse = {
+    return NextResponse.json({
+      model: MODEL_NAME,
       elementos,
-      resumen:
-        typeof parsed.resumen === "string" && parsed.resumen.trim()
-          ? parsed.resumen.trim()
-          : `Se identificaron ${elementos.length} elementos.`,
-      modelo: DEFAULT_MODEL,
-    };
-
-    return NextResponse.json(payload);
+      rawText,
+    });
   } catch (err) {
-    const message =
-      err instanceof Error
-        ? err.message
-        : "Error inesperado al procesar el plano con Gemini.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    const formatted = formatGeminiError(err);
+    return NextResponse.json(
+      { error: formatted.message, model: MODEL_NAME },
+      { status: formatted.status }
+    );
   }
 }
