@@ -75,3 +75,13 @@ export function createAdminClient(): SupabaseClient {
     },
   });
 }
+
+/**
+ * Variante segura que retorna null si falta SUPABASE_SERVICE_ROLE_KEY.
+ */
+export function tryCreateAdminClient(): SupabaseClient | null {
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.SUPABASE_SERVICE_ROLE_KEY) {
+    return null;
+  }
+  return createAdminClient();
+}
