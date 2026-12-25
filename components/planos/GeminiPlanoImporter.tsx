@@ -7,8 +7,10 @@ import {
   FileUp,
   Image as ImageIcon,
   Loader2,
+  Plus,
   Sparkles,
   Square,
+  Trash2,
   X,
 } from "lucide-react";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
@@ -18,16 +20,19 @@ import {
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import {
-  getTipoMeta,
+  normalizeTipoElemento,
+  type CuadroVanoRow,
   type GeminiElementoSugerido,
   type ParsePlanoResponse,
   type Plano,
+  type TipoElemento,
 } from "@/lib/types/levo";
 
 interface GeminiPlanoImporterProps {
   isOpen: boolean;
   proyectoId: string;
   planoId?: string | null;
+  defaultPiso?: string;
   isDemoMode?: boolean;
   onClose: () => void;
   onImportElementos: (
@@ -37,31 +42,85 @@ interface GeminiPlanoImporterProps {
   onPlanoUpdated?: (plano: Plano) => void;
 }
 
-const EJEMPLO_CUADRO_VANOS = `CUADRO DE VANOS - PISO 04
-V-402 | Ventana Proyectante Serie 42 DVH | Piso 04 | Fachada Norte | 2400 x 1500 mm
-M-401 | Mampara Corrediza Serie 80 Templado 10mm | Piso 04 | Zona Oeste | 3200 x 2400 mm
-P-401 | Puerta Batiente Heavy Duty Aluminio | Piso 04 | Hall Este | 1050 x 2400 mm
-MC-401 | Muro Cortina Sistema Stick Cristal Reflectivo | Piso 04 | Fachada Sur | 5400 x 3200 mm`;
+function createEmptyRow(defaultPiso: string, index: number): CuadroVanoRow {
+  return {
+    id: `row-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
+    codigo: "",
+    tipo: "ventana",
+    piso: defaultPiso,
+    zona: "General",
+    ancho: "",
+    alto: "",
+    notas: "",
+  };
+}
+
+function parseDimensionPair(raw?: string): { ancho: string; alto: string } {
+  if (!raw) return { ancho: "", alto: "" };
+  const match = raw.match(/(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)/i);
+  if (!match) return { ancho: "", alto: "" };
+  return { ancho: match[1], alto: match[2] };
+}
+
+function formatDimensiones(ancho: string, alto: string): string {
+  const a = ancho.trim();
+  const h = alto.trim();
+  if (a && h) return `${a} x ${h} mm`;
+  if (a) return `${a} mm`;
+  if (h) return `${h} mm`;
+  return "Por definir";
+}
+
+function toGeminiElemento(row: CuadroVanoRow): GeminiElementoSugerido {
+  const anchoNum = Number.parseFloat(row.ancho);
+  const altoNum = Number.parseFloat(row.alto);
+  return {
+    codigo: row.codigo.trim().toUpperCase(),
+    tipo: row.tipo,
+    piso: row.piso.trim() || "Piso 01",
+    zona: row.zona.trim() || "General",
+    dimensiones: formatDimensiones(row.ancho, row.alto),
+    ancho_mm: Number.isFinite(anchoNum) ? anchoNum : null,
+    alto_mm: Number.isFinite(altoNum) ? altoNum : null,
+    especificacion: row.notas.trim() || undefined,
+  };
+}
 
 export function GeminiPlanoImporter({
   isOpen,
   proyectoId,
   planoId = null,
+  defaultPiso = "Piso 01",
   isDemoMode = false,
   onClose,
   onImportElementos,
   onPlanoUpdated,
 }: GeminiPlanoImporterProps) {
   const router = useRouter();
-  const [texto, setTexto] = useState(EJEMPLO_CUADRO_VANOS);
+  const [rows, setRows] = useState<CuadroVanoRow[]>(() => [
+    {
+      id: "row-init-1",
+      codigo: "V-101",
+      tipo: "ventana",
+      piso: defaultPiso,
+      zona: "Fachada Norte",
+      ancho: "2400",
+      alto: "1500",
+      notas: "Serie 42 Proyectante DVH",
+    },
+  ]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(
+    () => new Set(["row-init-1"])
+  );
+  const [notasGenerales, setNotasGenerales] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [setAsPlanoImage, setSetAsPlanoImage] = useState(false);
+
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
   const [savingBackgroundOnly, setSavingBackgroundOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultado, setResultado] = useState<ParsePlanoResponse | null>(null);
-  const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
+  const [aiStatus, setAiStatus] = useState<string | null>(null);
 
   if (!isOpen) return null;
 
@@ -70,6 +129,43 @@ export function GeminiPlanoImporter({
     setSetAsPlanoImage(file ? isImageFile(file) : false);
   }
 
+  function handleAddRow() {
+    const newRow = createEmptyRow(defaultPiso, rows.length);
+    setRows((prev) => [...prev, newRow]);
+    setSelectedIds((prev) => new Set(prev).add(newRow.id));
+  }
+
+  function handleRemoveRow(rowId: string) {
+    setRows((prev) => prev.filter((r) => r.id !== rowId));
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      next.delete(rowId);
+      return next;
+    });
+  }
+
+  function handleUpdateRow(rowId: string, patch: Partial<CuadroVanoRow>) {
+    setRows((prev) =>
+      prev.map((r) => (r.id === rowId ? { ...r, ...patch } : r))
+    );
+  }
+
+  function toggleRowSelection(rowId: string) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(rowId)) {
+        next.delete(rowId);
+      } else {
+        next.add(rowId);
+      }
+      return next;
+    });
+  }
+
+  /**
+   * Sube el archivo a Storage y actualiza SOLO archivo_url, archivo_tipo y metadatos
+   * del plano en `public.planos`, sin modificar ni borrar los elementos existentes.
+   */
   async function applyArchivoAlPlano(): Promise<string | undefined> {
     if (!archivo || !setAsPlanoImage) {
       return planoId ?? undefined;
@@ -85,7 +181,7 @@ export function GeminiPlanoImporter({
         id: targetPlanoId,
         proyecto_id: proyectoId,
         nombre: archivo.name.replace(/\.[^.]+$/, "") || "Plano actualizado",
-        piso: "Piso 01",
+        piso: defaultPiso,
         zona: "General",
         archivo_url: localUrl,
         archivo_tipo: detectPlanoArchivoTipo(archivo),
@@ -97,19 +193,33 @@ export function GeminiPlanoImporter({
       return targetPlanoId;
     }
 
-    const { publicUrl, archivoTipo } = await uploadPlanoArchivo(supabase, {
-      proyectoId,
-      planoId: targetPlanoId,
-      file: archivo,
-    });
+    const { publicUrl, archivoTipo, anchoPx, altoPx } = await uploadPlanoArchivo(
+      supabase,
+      {
+        proyectoId,
+        planoId: targetPlanoId,
+        file: archivo,
+      }
+    );
 
     if (planoId) {
+      const updatePayload: {
+        archivo_url: string;
+        archivo_tipo: "imagen" | "pdf";
+        ancho_px?: number | null;
+        alto_px?: number | null;
+      } = {
+        archivo_url: publicUrl,
+        archivo_tipo: archivoTipo,
+      };
+      if (anchoPx !== null && altoPx !== null) {
+        updatePayload.ancho_px = anchoPx;
+        updatePayload.alto_px = altoPx;
+      }
+
       const { data: updatedPlano, error: updateError } = await supabase
         .from("planos")
-        .update({
-          archivo_url: publicUrl,
-          archivo_tipo: archivoTipo,
-        })
+        .update(updatePayload)
         .eq("id", planoId)
         .select()
         .single();
@@ -131,19 +241,20 @@ export function GeminiPlanoImporter({
       .insert({
         id: targetPlanoId,
         proyecto_id: proyectoId,
-        nombre: archivo.name.replace(/\.[^.]+$/, "") || "Plano principal",
-        piso: "Piso 01",
+        nombre: archivo.name.replace(/\.[^.]+$/, "") || `Planta ${defaultPiso}`,
+        piso: defaultPiso,
         zona: "General",
         archivo_url: publicUrl,
         archivo_tipo: archivoTipo,
+        ancho_px: anchoPx,
+        alto_px: altoPx,
       })
       .select()
       .single();
 
     if (insertError || !createdPlano) {
       throw new Error(
-        insertError?.message ||
-          "No se pudo registrar el plano en Supabase."
+        insertError?.message || "No se pudo registrar el plano en Supabase."
       );
     }
 
@@ -152,16 +263,39 @@ export function GeminiPlanoImporter({
     return (createdPlano as Plano).id;
   }
 
-  async function handleAnalyze(e: React.FormEvent) {
-    e.preventDefault();
+  async function handleAnalyzeWithGemini() {
+    const validRows = rows.filter((r) => r.codigo.trim() !== "");
+    if (!archivo && validRows.length === 0 && !notasGenerales.trim()) {
+      setError(
+        "Adjunta un archivo de plano, agrega al menos una fila con código o escribe notas generales."
+      );
+      return;
+    }
+
     setLoading(true);
     setError(null);
-    setResultado(null);
+    setAiStatus(null);
 
     try {
       const formData = new FormData();
-      if (texto.trim()) {
-        formData.append("texto", texto.trim());
+      if (notasGenerales.trim()) {
+        formData.append("texto", notasGenerales.trim());
+      }
+      if (validRows.length > 0) {
+        formData.append(
+          "cuadro",
+          JSON.stringify(
+            validRows.map((r) => ({
+              codigo: r.codigo.trim(),
+              tipo: r.tipo,
+              piso: r.piso.trim() || defaultPiso,
+              zona: r.zona.trim() || "General",
+              ancho_mm: r.ancho.trim() || null,
+              alto_mm: r.alto.trim() || null,
+              notas: r.notas.trim() || null,
+            }))
+          )
+        );
       }
       if (archivo) {
         formData.append("file", archivo);
@@ -181,25 +315,45 @@ export function GeminiPlanoImporter({
         return;
       }
 
-      setResultado(payload);
-      setSelectedIndices(new Set(payload.elementos.map((_, i) => i)));
+      const sugeridos = Array.isArray(payload.elementos) ? payload.elementos : [];
+      if (sugeridos.length === 0) {
+        setAiStatus(
+          "Gemini no detectó nuevos vanos. Puedes editar o agregar filas manualmente en la tabla."
+        );
+        return;
+      }
+
+      const parsedRows: CuadroVanoRow[] = sugeridos.map((el, idx) => {
+        const pair = parseDimensionPair(el.dimensiones);
+        return {
+          id: `gem-${Date.now()}-${idx}`,
+          codigo: String(el.codigo ?? "").trim(),
+          tipo: normalizeTipoElemento(el.tipo),
+          piso: String(el.piso ?? defaultPiso).trim() || defaultPiso,
+          zona: String(el.zona ?? "General").trim() || "General",
+          ancho:
+            el.ancho_mm !== undefined && el.ancho_mm !== null
+              ? String(el.ancho_mm)
+              : pair.ancho,
+          alto:
+            el.alto_mm !== undefined && el.alto_mm !== null
+              ? String(el.alto_mm)
+              : pair.alto,
+          notas: String(el.descripcion ?? el.especificacion ?? "").trim(),
+        };
+      });
+
+      setRows(parsedRows);
+      setSelectedIds(new Set(parsedRows.map((r) => r.id)));
+      const modelLabel = payload.model ?? payload.modelo ?? "Gemini";
+      setAiStatus(
+        `Gemini (${modelLabel}) cargó ${parsedRows.length} filas en la tabla editable.`
+      );
     } catch {
       setError("Error de red al conectar con /api/gemini/parse-plano.");
     } finally {
       setLoading(false);
     }
-  }
-
-  function toggleIndex(index: number) {
-    setSelectedIndices((prev) => {
-      const next = new Set(prev);
-      if (next.has(index)) {
-        next.delete(index);
-      } else {
-        next.add(index);
-      }
-      return next;
-    });
   }
 
   async function handleSaveBackgroundOnly() {
@@ -220,18 +374,26 @@ export function GeminiPlanoImporter({
     }
   }
 
+  const filasSeleccionadasValidas = rows.filter(
+    (r) => selectedIds.has(r.id) && r.codigo.trim() !== ""
+  );
+
   async function handleConfirmImport() {
-    if (!resultado) return;
-    const elegidos = resultado.elementos.filter((_, i) =>
-      selectedIndices.has(i)
-    );
-    if (elegidos.length === 0) return;
+    if (filasSeleccionadasValidas.length === 0) {
+      setError(
+        "Selecciona al menos una fila con Código válido para guardar en el plano."
+      );
+      return;
+    }
 
     setImporting(true);
     setError(null);
     try {
       const resolvedPlanoId = await applyArchivoAlPlano();
-      await onImportElementos(elegidos, resolvedPlanoId);
+      const elementosEstructurados = filasSeleccionadasValidas.map(
+        toGeminiElemento
+      );
+      await onImportElementos(elementosEstructurados, resolvedPlanoId);
       onClose();
     } catch (err) {
       setError(
@@ -246,12 +408,12 @@ export function GeminiPlanoImporter({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[90vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+        className="w-full max-w-4xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
       >
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
@@ -260,11 +422,11 @@ export function GeminiPlanoImporter({
             </div>
             <div>
               <h3 className="text-base font-bold text-slate-900">
-                Extraer elementos con Gemini AI
+                Cuadro de vanos e importación Gemini AI
               </h3>
               <p className="text-xs text-slate-500">
-                Sube un plano (PDF/imagen) o pega el cuadro de vanos para sugerir
-                código, tipo, piso, zona y dimensiones.
+                Adjunta un plano, extrae con Gemini o edita directamente la tabla
+                de vanos sin alterar pines existentes.
               </p>
             </div>
           </div>
@@ -272,191 +434,342 @@ export function GeminiPlanoImporter({
           <button
             type="button"
             onClick={onClose}
+            aria-label="Cerrar modal"
             className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-4">
-          <form onSubmit={handleAnalyze} className="space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Archivo de plano o cuadro de vanos (PDF, PNG, JPG) — opcional
-              </label>
-              <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer">
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <FileUp className="h-4 w-4 text-sky-600 shrink-0" />
-                  <span className="text-xs text-slate-700 truncate">
-                    {archivo
-                      ? `${archivo.name} (${Math.round(archivo.size / 1024)} KB)`
-                      : "Seleccionar archivo PDF o imagen de plano..."}
-                  </span>
-                </div>
-                {archivo && (
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      handleSelectArchivo(null);
-                    }}
-                    className="text-xs font-semibold text-rose-600 hover:underline"
-                  >
-                    Quitar
-                  </button>
-                )}
-                <input
-                  type="file"
-                  accept=".pdf,image/*"
-                  onChange={(e) =>
-                    handleSelectArchivo(e.target.files?.[0] ?? null)
-                  }
-                  className="hidden"
-                />
-              </label>
-
-              {archivo && (
-                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50">
-                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={setAsPlanoImage}
-                      onChange={(e) => setSetAsPlanoImage(e.target.checked)}
-                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                    />
-                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
-                      <ImageIcon className="h-3.5 w-3.5 text-sky-600" />
-                      Establecer este archivo como imagen del plano
-                    </span>
-                  </label>
-
-                  {setAsPlanoImage && (
-                    <button
-                      type="button"
-                      disabled={savingBackgroundOnly || loading || importing}
-                      onClick={handleSaveBackgroundOnly}
-                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                    >
-                      {savingBackgroundOnly && (
-                        <Loader2 className="h-3 w-3 animate-spin" />
-                      )}
-                      Aplicar ahora al plano
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Texto del cuadro de vanos o notas del plano
-              </label>
-              <textarea
-                rows={5}
-                value={texto}
-                onChange={(e) => setTexto(e.target.value)}
-                placeholder="Pega aquí filas del cuadro de vanos, especificaciones o listado de carpintería..."
-                className="w-full p-3 rounded-xl border border-slate-200 text-xs font-mono text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
-            </div>
-
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-                {error}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading || savingBackgroundOnly || (!texto.trim() && !archivo)}
-              className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Analizando con Gemini...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="h-4 w-4" />
-                  Analizar y sugerir elementos
-                </>
-              )}
-            </button>
-          </form>
-
-          {resultado && (
-            <div className="space-y-3 pt-2 border-t border-slate-200">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h4 className="text-sm font-bold text-slate-900">
-                    Elementos detectados ({resultado.elementos.length})
-                  </h4>
-                  <p className="text-xs text-slate-500">{resultado.resumen}</p>
-                </div>
-                <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600">
-                  {resultado.modelo}
+        <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+          {/* Archivo del plano + opción establecer como fondo */}
+          <div className="space-y-2.5">
+            <label className="block text-xs font-semibold text-slate-700">
+              Archivo de plano o cuadro de vanos (PDF, PNG, JPG, WEBP) — opcional
+            </label>
+            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <FileUp className="h-4 w-4 text-sky-600 shrink-0" />
+                <span className="text-xs text-slate-700 truncate">
+                  {archivo
+                    ? `${archivo.name} (${Math.round(archivo.size / 1024)} KB)`
+                    : "Seleccionar archivo PDF o imagen de plano..."}
                 </span>
               </div>
+              {archivo && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleSelectArchivo(null);
+                  }}
+                  className="text-xs font-semibold text-rose-600 hover:underline shrink-0"
+                >
+                  Quitar
+                </button>
+              )}
+              <input
+                type="file"
+                accept=".pdf,image/*"
+                onChange={(e) =>
+                  handleSelectArchivo(e.target.files?.[0] ?? null)
+                }
+                className="hidden"
+              />
+            </label>
 
-              <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {resultado.elementos.map((el, idx) => {
-                  const checked = selectedIndices.has(idx);
-                  return (
-                    <button
-                      key={`${el.codigo}-${idx}`}
-                      type="button"
-                      onClick={() => toggleIndex(idx)}
-                      className={`w-full text-left p-3 rounded-xl border transition-colors flex items-start gap-3 ${
-                        checked
-                          ? "bg-sky-50/70 border-sky-300"
-                          : "bg-white border-slate-200 opacity-60"
-                      }`}
-                    >
-                      {checked ? (
-                        <CheckSquare className="h-4 w-4 text-sky-600 shrink-0 mt-0.5" />
-                      ) : (
-                        <Square className="h-4 w-4 text-slate-400 shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-bold text-sm text-slate-900">
-                            {el.codigo}
-                          </span>
-                          <span className="text-[11px] px-2 py-0.5 rounded bg-white border border-slate-200 font-medium text-slate-700">
-                            {getTipoMeta(el?.tipo).label}
-                          </span>
-                          <span className="text-xs text-slate-600">
-                            {el.piso} · {el.zona}
-                          </span>
-                          <span className="text-xs font-mono text-slate-500">
-                            {el.dimensiones}
-                          </span>
-                        </div>
-                        {el.especificacion && (
-                          <p className="text-xs text-slate-500 mt-1 truncate">
-                            {el.especificacion}
-                          </p>
-                        )}
-                      </div>
-                    </button>
-                  );
-                })}
+            {archivo && (
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={setAsPlanoImage}
+                    onChange={(e) => setSetAsPlanoImage(e.target.checked)}
+                    className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
+                    <ImageIcon className="h-3.5 w-3.5 text-sky-600" />
+                    Establecer este archivo como imagen del plano
+                  </span>
+                </label>
+
+                {setAsPlanoImage && (
+                  <button
+                    type="button"
+                    disabled={savingBackgroundOnly || loading || importing}
+                    onClick={handleSaveBackgroundOnly}
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                  >
+                    {savingBackgroundOnly && (
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                    )}
+                    Aplicar solo al fondo del plano
+                  </button>
+                )}
               </div>
+            )}
+          </div>
 
-              <button
-                type="button"
-                disabled={importing || savingBackgroundOnly || selectedIndices.size === 0}
-                onClick={handleConfirmImport}
-                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
-              >
-                {importing && <Loader2 className="h-4 w-4 animate-spin" />}
-                {importing
-                  ? "Guardando plano e importando..."
-                  : `Importar ${selectedIndices.size} elementos al plano`}
-              </button>
+          {/* Tabla editable de Cuadro de Vanos */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Cuadro de vanos (tabla editable)
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Edita directamente las filas o analízalas junto con el plano
+                  usando Gemini AI.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleAddRow}
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                >
+                  <Plus className="h-3.5 w-3.5 text-sky-600" />
+                  Agregar fila
+                </button>
+                <button
+                  type="button"
+                  disabled={loading || savingBackgroundOnly || importing}
+                  onClick={handleAnalyzeWithGemini}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs disabled:opacity-50"
+                >
+                  {loading ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Sparkles className="h-3.5 w-3.5" />
+                  )}
+                  {loading ? "Analizando..." : "Extraer con Gemini"}
+                </button>
+              </div>
+            </div>
+
+            <div className="border border-slate-200 rounded-xl overflow-x-auto">
+              <table className="w-full min-w-[740px] border-collapse text-xs">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 text-left">
+                    <th className="p-2 w-9 text-center">Inc.</th>
+                    <th className="p-2 w-24">Código *</th>
+                    <th className="p-2 w-32">Tipo</th>
+                    <th className="p-2 w-24">Piso</th>
+                    <th className="p-2 w-28">Zona</th>
+                    <th className="p-2 w-20">Ancho (mm)</th>
+                    <th className="p-2 w-20">Alto (mm)</th>
+                    <th className="p-2">Notas / Especificación</th>
+                    <th className="p-2 w-10 text-center">Eli.</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {rows.length === 0 ? (
+                    <tr>
+                      <td
+                        colSpan={9}
+                        className="p-6 text-center text-slate-400"
+                      >
+                        Sin filas en el cuadro. Usa &ldquo;+ Agregar fila&rdquo; o
+                        extrae desde un plano con Gemini.
+                      </td>
+                    </tr>
+                  ) : (
+                    rows.map((row) => {
+                      const checked = selectedIds.has(row.id);
+                      return (
+                        <tr
+                          key={row.id}
+                          className={
+                            checked ? "bg-white" : "bg-slate-50/70 opacity-65"
+                          }
+                        >
+                          <td className="p-1.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => toggleRowSelection(row.id)}
+                              aria-label="Incluir fila"
+                              className="p-1 text-sky-600 hover:bg-sky-50 rounded"
+                            >
+                              {checked ? (
+                                <CheckSquare className="h-4 w-4" />
+                              ) : (
+                                <Square className="h-4 w-4 text-slate-400" />
+                              )}
+                            </button>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={row.codigo}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  codigo: e.target.value,
+                                })
+                              }
+                              placeholder="V-101"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-semibold text-slate-900"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <select
+                              value={row.tipo}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  tipo: e.target.value as TipoElemento,
+                                })
+                              }
+                              className="w-full h-8 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-800"
+                            >
+                              <option value="ventana">Ventana</option>
+                              <option value="mampara">Mampara</option>
+                              <option value="puerta">Puerta</option>
+                              <option value="muro_cortina">Muro cortina</option>
+                            </select>
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={row.piso}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  piso: e.target.value,
+                                })
+                              }
+                              placeholder="Piso 01"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={row.zona}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  zona: e.target.value,
+                                })
+                              }
+                              placeholder="Norte"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={row.ancho}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  ancho: e.target.value,
+                                })
+                              }
+                              placeholder="2400"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-slate-800"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              value={row.alto}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  alto: e.target.value,
+                                })
+                              }
+                              placeholder="1500"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-slate-800"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              value={row.notas}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  notas: e.target.value,
+                                })
+                              }
+                              placeholder="Serie, cristal, observaciones..."
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                            />
+                          </td>
+                          <td className="p-1.5 text-center">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRow(row.id)}
+                              title="Eliminar fila"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </td>
+                        </tr>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Campo opcional de notas generales aparte de la tabla */}
+          <div>
+            <label className="block text-xs font-semibold text-slate-700 mb-1">
+              Notas generales del plano (opcional)
+            </label>
+            <textarea
+              rows={2}
+              value={notasGenerales}
+              onChange={(e) => setNotasGenerales(e.target.value)}
+              placeholder="Ej. Aluminio anodizado negro mate, cristal DVH 6+12+6 en fachadas exteriores..."
+              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+            />
+          </div>
+
+          {aiStatus && (
+            <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-medium">
+              {aiStatus}
             </div>
           )}
+
+          {error && (
+            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+              {error}
+            </div>
+          )}
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-slate-500">
+            {filasSeleccionadasValidas.length} filas listas para guardar en el
+            nivel activo
+          </span>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={importing || savingBackgroundOnly}
+              className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+            >
+              Cancelar
+            </button>
+            <button
+              type="button"
+              disabled={
+                importing ||
+                savingBackgroundOnly ||
+                filasSeleccionadasValidas.length === 0
+              }
+              onClick={handleConfirmImport}
+              className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+            >
+              {importing && <Loader2 className="h-4 w-4 animate-spin" />}
+              {importing
+                ? "Guardando en Supabase..."
+                : `Guardar ${filasSeleccionadasValidas.length} elementos al plano`}
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -1,26 +1,38 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   ArrowLeft,
+  CheckCircle2,
   Layers,
+  Loader2,
+  Move,
   Plus,
   Search,
   Sparkles,
+  Trash2,
   Wifi,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
+import { NuevoNivelModal } from "@/components/planos/NuevoNivelModal";
 import { PlanoViewer } from "@/components/planos/PlanoViewer";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import {
+  detectPlanoArchivoTipo,
+  uploadPlanoArchivo,
+} from "@/lib/supabase/storage";
 import {
   ESTADOS_ORDEN,
   getEstadoMeta,
   getTipoMeta,
+  normalizeTipoElemento,
+  sortPlanosPorPiso,
   type Elemento,
   type EstadoElemento,
   type GeminiElementoSugerido,
@@ -50,7 +62,12 @@ export function ObraDetalleClient({
   userEmail,
 }: ObraDetalleClientProps) {
   const router = useRouter();
-  const [planosList, setPlanosList] = useState<Plano[]>(planos);
+  const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
+  const viewerSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const [planosList, setPlanosList] = useState<Plano[]>(() =>
+    sortPlanosPorPiso(planos)
+  );
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
   const [historial, setHistorial] =
     useState<HistorialElemento[]>(initialHistorial);
@@ -63,11 +80,19 @@ export function ObraDetalleClient({
         return target.plano_id;
       }
     }
-    return planos[0]?.id ?? "";
+    const sorted = sortPlanosPorPiso(planos);
+    return sorted[0]?.id ?? "";
   });
   const [selectedElementoId, setSelectedElementoId] = useState<string | null>(
     initialSelectedElementoId
   );
+  const [relocatingElementoId, setRelocatingElementoId] = useState<
+    string | null
+  >(null);
+  const [confirmDeleteTarget, setConfirmDeleteTarget] =
+    useState<Elemento | null>(null);
+  const [deleting, setDeleting] = useState(false);
+
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoElemento | "todos">(
     "todos"
   );
@@ -78,7 +103,13 @@ export function ObraDetalleClient({
     posY: number;
   } | null>(null);
   const [geminiOpen, setGeminiOpen] = useState(false);
+  const [nuevoNivelOpen, setNuevoNivelOpen] = useState(false);
   const [realtimeActive, setRealtimeActive] = useState(false);
+  const [replacingFile, setReplacingFile] = useState(false);
+  const [statusBanner, setStatusBanner] = useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   // Estado formulario rápido de nuevo marcador
   const [newCodigo, setNewCodigo] = useState("");
@@ -86,11 +117,19 @@ export function ObraDetalleClient({
   const [newZona, setNewZona] = useState("Norte");
   const [newDimensiones, setNewDimensiones] = useState("2400 x 1500 mm");
   const [newResponsable, setNewResponsable] = useState("Cuadrilla Alpha");
+  const [creatingElemento, setCreatingElemento] = useState(false);
+
+  const planosOrdenados = useMemo(
+    () => sortPlanosPorPiso(planosList),
+    [planosList]
+  );
 
   const activePlano = useMemo(
     () =>
-      planosList.find((p) => p.id === activePlanoId) ?? planosList[0] ?? null,
-    [planosList, activePlanoId]
+      planosOrdenados.find((p) => p.id === activePlanoId) ??
+      planosOrdenados[0] ??
+      null,
+    [planosOrdenados, activePlanoId]
   );
 
   // Suscripción Realtime a cambios de elementos en Supabase
@@ -135,12 +174,18 @@ export function ObraDetalleClient({
     };
   }, [isDemoMode, proyecto.id]);
 
+  // Elementos pertenecientes al nivel activo (no oculta niveles con 0 elementos)
+  const elementosDelNivel = useMemo(() => {
+    return elementos.filter((el) => {
+      if (!activePlano) return true;
+      if (el.plano_id) return el.plano_id === activePlano.id;
+      return el.piso === activePlano.piso;
+    });
+  }, [elementos, activePlano]);
+
   const elementosDelPlano = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return elementos.filter((el) => {
-      if (activePlano && el.plano_id && el.plano_id !== activePlano.id) {
-        return false;
-      }
+    return elementosDelNivel.filter((el) => {
       if (estadoFiltro !== "todos" && el.estado !== estadoFiltro) {
         return false;
       }
@@ -151,12 +196,23 @@ export function ObraDetalleClient({
       }
       return true;
     });
-  }, [elementos, activePlano, estadoFiltro, search]);
+  }, [elementosDelNivel, estadoFiltro, search]);
 
   const selectedElemento = useMemo(
     () => elementos.find((e) => e.id === selectedElementoId) ?? null,
     [elementos, selectedElementoId]
   );
+
+  const relocatingElemento = useMemo(
+    () => elementos.find((e) => e.id === relocatingElementoId) ?? null,
+    [elementos, relocatingElementoId]
+  );
+
+  function getLevelCount(plano: Plano): number {
+    return elementos.filter((el) =>
+      el.plano_id ? el.plano_id === plano.id : el.piso === plano.piso
+    ).length;
+  }
 
   async function handleUpdateElemento(
     elementoId: string,
@@ -197,7 +253,22 @@ export function ObraDetalleClient({
     if (!isDemoMode) {
       const supabase = tryCreateBrowserClient();
       if (supabase) {
-        await supabase.from("elementos").update(patch).eq("id", elementoId);
+        const { error: updateErr } = await supabase
+          .from("elementos")
+          .update(patch)
+          .eq("id", elementoId);
+
+        if (updateErr) {
+          setStatusBanner({
+            type: "error",
+            text: `Error al actualizar ${current.codigo}: ${updateErr.message}`,
+          });
+          setElementos((prev) =>
+            prev.map((el) => (el.id === elementoId ? current : el))
+          );
+          return;
+        }
+
         await supabase.from("historial_elementos").insert({
           elemento_id: elementoId,
           estado_anterior: current.estado,
@@ -222,14 +293,17 @@ export function ObraDetalleClient({
     if (!pendingCoords || !newCodigo.trim()) return;
 
     const nowIso = new Date().toISOString();
+    const codigoClean = newCodigo.trim().toUpperCase();
+    const tempId =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `el-${Date.now()}`;
+
     const nuevoElemento: Elemento = {
-      id:
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `el-${Date.now()}`,
+      id: tempId,
       proyecto_id: proyecto.id,
       plano_id: activePlano?.id ?? null,
-      codigo: newCodigo.trim().toUpperCase(),
+      codigo: codigoClean,
       tipo: newTipo,
       piso: activePlano?.piso ?? "Piso 01",
       zona: newZona.trim() || "General",
@@ -249,39 +323,91 @@ export function ObraDetalleClient({
       updated_at: nowIso,
     };
 
-    setElementos((prev) => [...prev, nuevoElemento]);
-    setPendingCoords(null);
-    setSelectedElementoId(nuevoElemento.id);
+    if (isDemoMode) {
+      setElementos((prev) => [...prev, nuevoElemento]);
+      setHistorial((prev) => [
+        {
+          id: `hist-${Date.now()}`,
+          elemento_id: nuevoElemento.id,
+          estado_anterior: null,
+          estado_nuevo: "pendiente",
+          comentario: "Elemento creado en plano",
+          motivo_retraso: null,
+          evidencia_url: null,
+          usuario_email: userEmail ?? "supervisor@levo.pe",
+          created_at: nowIso,
+        },
+        ...prev,
+      ]);
+      setPendingCoords(null);
+      setSelectedElementoId(nuevoElemento.id);
+      return;
+    }
 
-    if (!isDemoMode) {
-      const supabase = tryCreateBrowserClient();
-      if (supabase) {
-        const { data } = await supabase
-          .from("elementos")
-          .insert({
-            proyecto_id: nuevoElemento.proyecto_id,
-            plano_id: nuevoElemento.plano_id,
-            codigo: nuevoElemento.codigo,
-            tipo: nuevoElemento.tipo,
-            piso: nuevoElemento.piso,
-            zona: nuevoElemento.zona,
-            dimensiones: nuevoElemento.dimensiones,
-            estado: nuevoElemento.estado,
-            pos_x: nuevoElemento.pos_x,
-            pos_y: nuevoElemento.pos_y,
-            responsable: nuevoElemento.responsable,
-          })
-          .select()
-          .single();
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) return;
 
-        if (data) {
-          const saved = data as Elemento;
-          setElementos((prev) =>
-            prev.map((item) => (item.id === nuevoElemento.id ? saved : item))
-          );
-          setSelectedElementoId(saved.id);
-        }
+    setCreatingElemento(true);
+    try {
+      const { data, error: insertError } = await supabase
+        .from("elementos")
+        .insert({
+          id: tempId,
+          proyecto_id: nuevoElemento.proyecto_id,
+          plano_id: nuevoElemento.plano_id,
+          codigo: nuevoElemento.codigo,
+          tipo: nuevoElemento.tipo,
+          piso: nuevoElemento.piso,
+          zona: nuevoElemento.zona,
+          dimensiones: nuevoElemento.dimensiones,
+          estado: nuevoElemento.estado,
+          pos_x: nuevoElemento.pos_x,
+          pos_y: nuevoElemento.pos_y,
+          responsable: nuevoElemento.responsable,
+        })
+        .select()
+        .single();
+
+      if (insertError || !data) {
+        setStatusBanner({
+          type: "error",
+          text:
+            insertError?.message ||
+            "No se pudo guardar el elemento en Supabase.",
+        });
+        return;
       }
+
+      const saved = data as Elemento;
+      setElementos((prev) =>
+        prev.some((el) => el.id === saved.id) ? prev : [...prev, saved]
+      );
+
+      const { data: histRow } = await supabase
+        .from("historial_elementos")
+        .insert({
+          elemento_id: saved.id,
+          estado_anterior: null,
+          estado_nuevo: saved.estado,
+          comentario: "Elemento creado y ubicado en plano",
+          usuario_email: userEmail,
+        })
+        .select()
+        .single();
+
+      if (histRow) {
+        setHistorial((prev) => [histRow as HistorialElemento, ...prev]);
+      }
+
+      setPendingCoords(null);
+      setSelectedElementoId(saved.id);
+      setStatusBanner({
+        type: "success",
+        text: `Elemento ${saved.codigo} guardado en ${saved.piso}.`,
+      });
+      router.refresh();
+    } finally {
+      setCreatingElemento(false);
     }
   }
 
@@ -290,84 +416,346 @@ export function ObraDetalleClient({
     overridePlanoId?: string
   ) {
     const targetPlanoId = overridePlanoId ?? activePlano?.id ?? null;
+    const targetPlano =
+      planosList.find((p) => p.id === targetPlanoId) ?? activePlano;
     const nowIso = new Date().toISOString();
-    const nuevos: Elemento[] = sugeridos.map((s, idx) => ({
-      id:
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `gem-${Date.now()}-${idx}`,
-      proyecto_id: proyecto.id,
-      plano_id: targetPlanoId,
-      codigo: s.codigo,
-      tipo: s.tipo,
-      piso: s.piso,
-      zona: s.zona,
-      dimensiones: s.dimensiones,
-      especificacion: s.especificacion ?? null,
-      estado: "pendiente",
-      pos_x: Math.min(88, 15 + ((idx * 17) % 72)),
-      pos_y: Math.min(85, 20 + Math.floor(idx / 4) * 20),
-      responsable: "Por asignar",
-      fecha_programada: null,
-      fecha_instalacion: null,
-      motivo_retraso: null,
-      dias_retraso: 0,
-      evidencia_url: null,
-      observaciones: "Importado con Gemini AI",
-      created_at: nowIso,
-      updated_at: nowIso,
-    }));
 
-    setElementos((prev) => [...prev, ...nuevos]);
+    const nuevos: Elemento[] = sugeridos.map((s, idx) => {
+      const dimText =
+        s.dimensiones?.trim() ||
+        (s.ancho_mm && s.alto_mm
+          ? `${s.ancho_mm} x ${s.alto_mm} mm`
+          : "Por definir");
+      return {
+        id:
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `gem-${Date.now()}-${idx}`,
+        proyecto_id: proyecto.id,
+        plano_id: targetPlanoId,
+        codigo: s.codigo.trim().toUpperCase(),
+        tipo: normalizeTipoElemento(s.tipo),
+        piso: s.piso?.trim() || targetPlano?.piso || "Piso 01",
+        zona: s.zona?.trim() || "General",
+        dimensiones: dimText,
+        especificacion: s.especificacion ?? s.descripcion ?? null,
+        estado: "pendiente",
+        pos_x: Math.min(88, 15 + ((idx * 17) % 72)),
+        pos_y: Math.min(85, 20 + Math.floor(idx / 4) * 20),
+        responsable: "Por asignar",
+        fecha_programada: null,
+        fecha_instalacion: null,
+        motivo_retraso: null,
+        dias_retraso: 0,
+        evidencia_url: null,
+        observaciones: "Importado desde cuadro de vanos",
+        created_at: nowIso,
+        updated_at: nowIso,
+      };
+    });
 
-    if (!isDemoMode) {
-      const supabase = tryCreateBrowserClient();
-      if (supabase) {
-        const { data } = await supabase
-          .from("elementos")
-          .insert(
-            nuevos.map((n) => ({
-              proyecto_id: n.proyecto_id,
-              plano_id: n.plano_id,
-              codigo: n.codigo,
-              tipo: n.tipo,
-              piso: n.piso,
-              zona: n.zona,
-              dimensiones: n.dimensiones,
-              especificacion: n.especificacion,
-              estado: n.estado,
-              pos_x: n.pos_x,
-              pos_y: n.pos_y,
-              responsable: n.responsable,
-              observaciones: n.observaciones,
-            }))
-          )
-          .select();
-
-        if (data) {
-          const inserted = data as Elemento[];
-          const tempIds = new Set(nuevos.map((n) => n.id));
-          setElementos((prev) => [
-            ...prev.filter((item) => !tempIds.has(item.id)),
-            ...inserted,
-          ]);
-        }
-      }
+    if (isDemoMode) {
+      setElementos((prev) => [...prev, ...nuevos]);
+      setStatusBanner({
+        type: "success",
+        text: `${nuevos.length} elementos agregados en vista demo.`,
+      });
+      return;
     }
+
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) return;
+
+    const { data, error: insertError } = await supabase
+      .from("elementos")
+      .insert(
+        nuevos.map((n) => ({
+          id: n.id,
+          proyecto_id: n.proyecto_id,
+          plano_id: n.plano_id,
+          codigo: n.codigo,
+          tipo: n.tipo,
+          piso: n.piso,
+          zona: n.zona,
+          dimensiones: n.dimensiones,
+          especificacion: n.especificacion,
+          estado: n.estado,
+          pos_x: n.pos_x,
+          pos_y: n.pos_y,
+          responsable: n.responsable,
+          observaciones: n.observaciones,
+        }))
+      )
+      .select();
+
+    if (insertError || !data) {
+      throw new Error(
+        insertError?.message ||
+          "No se pudieron guardar los elementos en Supabase."
+      );
+    }
+
+    const inserted = data as Elemento[];
+    setElementos((prev) => {
+      const existingIds = new Set(prev.map((p) => p.id));
+      return [...prev, ...inserted.filter((item) => !existingIds.has(item.id))];
+    });
+
+    const { data: histRows } = await supabase
+      .from("historial_elementos")
+      .insert(
+        inserted.map((item) => ({
+          elemento_id: item.id,
+          estado_anterior: null,
+          estado_nuevo: item.estado,
+          comentario: "Elemento guardado desde cuadro de vanos",
+          usuario_email: userEmail,
+        }))
+      )
+      .select();
+
+    if (histRows) {
+      setHistorial((prev) => [...(histRows as HistorialElemento[]), ...prev]);
+    }
+
+    setStatusBanner({
+      type: "success",
+      text: `${inserted.length} elementos guardados en Supabase.`,
+    });
+    router.refresh();
   }
 
   function handlePlanoUpdated(planoActualizado: Plano) {
     setPlanosList((prev) => {
       const exists = prev.some((p) => p.id === planoActualizado.id);
-      if (exists) {
-        return prev.map((p) =>
-          p.id === planoActualizado.id ? planoActualizado : p
-        );
-      }
-      return [...prev, planoActualizado];
+      const next = exists
+        ? prev.map((p) =>
+            p.id === planoActualizado.id ? planoActualizado : p
+          )
+        : [...prev, planoActualizado];
+      return sortPlanosPorPiso(next);
     });
     setActivePlanoId(planoActualizado.id);
+    setStatusBanner({
+      type: "success",
+      text: `Plano de ${planoActualizado.piso} actualizado sin modificar los marcadores existentes.`,
+    });
     router.refresh();
+  }
+
+  function handleNivelCreated(nuevoPlano: Plano) {
+    setPlanosList((prev) => sortPlanosPorPiso([...prev, nuevoPlano]));
+    setActivePlanoId(nuevoPlano.id);
+    setSelectedElementoId(null);
+    setRelocatingElementoId(null);
+    setStatusBanner({
+      type: "success",
+      text: `Nivel "${nuevoPlano.piso}" creado y seleccionado.`,
+    });
+    router.refresh();
+  }
+
+  /** Reemplaza únicamente el archivo/imagen del plano activo sin tocar elementos ni coordenadas. */
+  async function handleQuickReplacePlanoFile(
+    e: React.ChangeEvent<HTMLInputElement>
+  ) {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file || !activePlano) return;
+
+    setReplacingFile(true);
+    setStatusBanner(null);
+
+    try {
+      const supabase = tryCreateBrowserClient();
+      if (!supabase || isDemoMode) {
+        const localUrl = URL.createObjectURL(file);
+        handlePlanoUpdated({
+          ...activePlano,
+          archivo_url: localUrl,
+          archivo_tipo: detectPlanoArchivoTipo(file),
+          updated_at: new Date().toISOString(),
+        });
+        return;
+      }
+
+      const { publicUrl, archivoTipo, anchoPx, altoPx } =
+        await uploadPlanoArchivo(supabase, {
+          proyectoId: proyecto.id,
+          planoId: activePlano.id,
+          file,
+        });
+
+      const updatePayload: {
+        archivo_url: string;
+        archivo_tipo: "imagen" | "pdf";
+        ancho_px?: number | null;
+        alto_px?: number | null;
+      } = {
+        archivo_url: publicUrl,
+        archivo_tipo: archivoTipo,
+      };
+      if (anchoPx !== null && altoPx !== null) {
+        updatePayload.ancho_px = anchoPx;
+        updatePayload.alto_px = altoPx;
+      }
+
+      const { data: updatedPlano, error: updateErr } = await supabase
+        .from("planos")
+        .update(updatePayload)
+        .eq("id", activePlano.id)
+        .select()
+        .single();
+
+      if (updateErr || !updatedPlano) {
+        setStatusBanner({
+          type: "error",
+          text:
+            updateErr?.message ||
+            "No se pudo actualizar el archivo del plano en Supabase.",
+        });
+        return;
+      }
+
+      handlePlanoUpdated(updatedPlano as Plano);
+    } catch (err) {
+      setStatusBanner({
+        type: "error",
+        text:
+          err instanceof Error
+            ? err.message
+            : "Error al reemplazar el archivo del plano.",
+      });
+    } finally {
+      setReplacingFile(false);
+    }
+  }
+
+  function handleStartRelocate(el: Elemento) {
+    if (el.plano_id && el.plano_id !== activePlano?.id) {
+      setActivePlanoId(el.plano_id);
+    }
+    setPlacementMode(false);
+    setSelectedElementoId(el.id);
+    setRelocatingElementoId(el.id);
+    setStatusBanner(null);
+    viewerSectionRef.current?.scrollIntoView({
+      behavior: "smooth",
+      block: "nearest",
+    });
+  }
+
+  async function handleRelocateElemento(
+    elementoId: string,
+    posX: number,
+    posY: number
+  ) {
+    const current = elementos.find((e) => e.id === elementoId);
+    if (!current) return;
+
+    const prevX = current.pos_x;
+    const prevY = current.pos_y;
+    const nowIso = new Date().toISOString();
+
+    setRelocatingElementoId(null);
+    setElementos((prev) =>
+      prev.map((el) =>
+        el.id === elementoId
+          ? { ...el, pos_x: posX, pos_y: posY, updated_at: nowIso }
+          : el
+      )
+    );
+
+    if (isDemoMode) {
+      setStatusBanner({
+        type: "success",
+        text: `Ubicación de ${current.codigo} actualizada a X: ${posX}%, Y: ${posY}%.`,
+      });
+      return;
+    }
+
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) return;
+
+    const { error: updateErr } = await supabase
+      .from("elementos")
+      .update({ pos_x: posX, pos_y: posY })
+      .eq("id", elementoId);
+
+    if (updateErr) {
+      setElementos((prev) =>
+        prev.map((el) =>
+          el.id === elementoId ? { ...el, pos_x: prevX, pos_y: prevY } : el
+        )
+      );
+      setStatusBanner({
+        type: "error",
+        text: `No se pudo guardar la nueva ubicación de ${current.codigo}: ${updateErr.message}`,
+      });
+      return;
+    }
+
+    setStatusBanner({
+      type: "success",
+      text: `Ubicación de ${current.codigo} guardada (X: ${posX}%, Y: ${posY}%).`,
+    });
+    router.refresh();
+  }
+
+  async function handleConfirmDeleteElemento() {
+    if (!confirmDeleteTarget) return;
+    const target = confirmDeleteTarget;
+
+    setDeleting(true);
+    setStatusBanner(null);
+
+    try {
+      if (!isDemoMode) {
+        const supabase = tryCreateBrowserClient();
+        if (supabase) {
+          // Limpiar dependencias en historial_elementos de forma explícita
+          const { error: histDelErr } = await supabase
+            .from("historial_elementos")
+            .delete()
+            .eq("elemento_id", target.id);
+
+          if (histDelErr) {
+            setStatusBanner({
+              type: "error",
+              text: `Error al limpiar historial de ${target.codigo}: ${histDelErr.message}`,
+            });
+            return;
+          }
+
+          const { error: elDelErr } = await supabase
+            .from("elementos")
+            .delete()
+            .eq("id", target.id);
+
+          if (elDelErr) {
+            setStatusBanner({
+              type: "error",
+              text: `No se pudo eliminar ${target.codigo}: ${elDelErr.message}`,
+            });
+            return;
+          }
+        }
+      }
+
+      setElementos((prev) => prev.filter((e) => e.id !== target.id));
+      setHistorial((prev) => prev.filter((h) => h.elemento_id !== target.id));
+      if (selectedElementoId === target.id) setSelectedElementoId(null);
+      if (relocatingElementoId === target.id) setRelocatingElementoId(null);
+      setConfirmDeleteTarget(null);
+
+      setStatusBanner({
+        type: "success",
+        text: `Elemento ${target.codigo} eliminado correctamente.`,
+      });
+      router.refresh();
+    } finally {
+      setDeleting(false);
+    }
   }
 
   return (
@@ -395,40 +783,104 @@ export function ObraDetalleClient({
                 Realtime
               </span>
             )}
+            {replacingFile && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-semibold">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Actualizando plano...
+              </span>
+            )}
           </div>
 
-          <button
-            type="button"
-            onClick={() => setGeminiOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
-          >
-            <Sparkles className="h-4 w-4" />
-            Extraer plano con Gemini
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNuevoNivelOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors"
+            >
+              <Plus className="h-4 w-4 text-sky-600" />
+              Nuevo nivel
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGeminiOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
+            >
+              <Sparkles className="h-4 w-4" />
+              Cuadro de vanos / Gemini
+            </button>
+          </div>
         </div>
 
-        {/* Selector de planos por piso + búsqueda */}
+        {/* Banner de feedback */}
+        {statusBanner && (
+          <div
+            className={`px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
+              statusBanner.type === "error"
+                ? "bg-rose-50 border-rose-200 text-rose-800"
+                : "bg-emerald-50 border-emerald-200 text-emerald-800"
+            }`}
+          >
+            <span className="inline-flex items-center gap-2">
+              {statusBanner.type === "error" ? (
+                <AlertTriangle className="h-4 w-4 shrink-0" />
+              ) : (
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+              )}
+              {statusBanner.text}
+            </span>
+            <button
+              type="button"
+              onClick={() => setStatusBanner(null)}
+              className="p-1 rounded hover:bg-black/5"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+        )}
+
+        {/* Selector multi-nivel por piso + búsqueda */}
         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {planosList.map((pl) => {
-                const isSelected = activePlano?.id === pl.id;
-                return (
-                  <button
-                    key={pl.id}
-                    type="button"
-                    onClick={() => setActivePlanoId(pl.id)}
-                    className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
-                      isSelected
-                        ? "bg-slate-900 text-white border-slate-900"
-                        : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    <Layers className="h-3.5 w-3.5" />
-                    {pl.piso}
-                  </button>
-                );
-              })}
+              {planosOrdenados.length === 0 ? (
+                <span className="text-xs text-slate-500 px-2 py-1">
+                  Sin niveles registrados aún
+                </span>
+              ) : (
+                planosOrdenados.map((pl) => {
+                  const isSelected = activePlano?.id === pl.id;
+                  const count = getLevelCount(pl);
+                  return (
+                    <button
+                      key={pl.id}
+                      type="button"
+                      onClick={() => {
+                        setActivePlanoId(pl.id);
+                        setRelocatingElementoId(null);
+                        setPlacementMode(false);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
+                        isSelected
+                          ? "bg-slate-900 text-white border-slate-900"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <Layers className="h-3.5 w-3.5" />
+                      <span>{pl.piso}</span>
+                      <span
+                        className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                          isSelected
+                            ? "bg-white/20 text-white"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })
+              )}
             </div>
 
             <div className="relative sm:w-64">
@@ -453,11 +905,14 @@ export function ObraDetalleClient({
                   : "bg-white text-slate-600 border-slate-200"
               }`}
             >
-              Todos
+              Todos ({elementosDelNivel.length})
             </button>
             {ESTADOS_ORDEN.map((estado) => {
               const meta = getEstadoMeta(estado);
               const active = estadoFiltro === estado;
+              const count = elementosDelNivel.filter(
+                (el) => el.estado === estado
+              ).length;
               return (
                 <button
                   key={estado}
@@ -470,51 +925,82 @@ export function ObraDetalleClient({
                   }`}
                 >
                   <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                  {meta.label}
+                  {meta.label} ({count})
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Visor de plano interactivo */}
-        <PlanoViewer
-          plano={activePlano}
-          elementos={elementosDelPlano}
-          selectedElementoId={selectedElementoId}
-          placementMode={placementMode}
-          onSelectElemento={(el) => setSelectedElementoId(el.id)}
-          onPlaceAt={handlePlaceAt}
-          onTogglePlacementMode={() => setPlacementMode((prev) => !prev)}
+        {/* Input oculto para reemplazar rápidamente el archivo de plano activo */}
+        <input
+          ref={replaceFileInputRef}
+          type="file"
+          accept=".pdf,image/*"
+          onChange={handleQuickReplacePlanoFile}
+          className="hidden"
         />
 
-        {/* Lista rápida táctil de elementos en este plano */}
+        {/* Visor de plano interactivo */}
+        <div ref={viewerSectionRef}>
+          <PlanoViewer
+            plano={activePlano}
+            elementos={elementosDelPlano}
+            selectedElementoId={selectedElementoId}
+            placementMode={placementMode}
+            relocatingElemento={relocatingElemento}
+            onSelectElemento={(el) => setSelectedElementoId(el.id)}
+            onPlaceAt={handlePlaceAt}
+            onRelocateElemento={handleRelocateElemento}
+            onCancelRelocate={() => setRelocatingElementoId(null)}
+            onTogglePlacementMode={() => {
+              setRelocatingElementoId(null);
+              setPlacementMode((prev) => !prev);
+            }}
+            onOpenReplaceFile={
+              activePlano ? () => replaceFileInputRef.current?.click() : undefined
+            }
+          />
+        </div>
+
+        {/* Lista/tabla del nivel con acciones Editar ubicación y Eliminar */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="flex items-center justify-between mb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <h3 className="text-sm font-semibold text-slate-900">
               Elementos en {activePlano?.piso ?? "obra"} ({elementosDelPlano.length})
             </h3>
             <span className="text-xs text-slate-500">
-              Toca una tarjeta para actualizar estado
+              Toca para actualizar estado o usa Editar ubicación / Eliminar
             </span>
           </div>
 
           {elementosDelPlano.length === 0 ? (
             <p className="text-xs text-slate-500 py-4 text-center">
-              No hay elementos visibles con los filtros actuales.
+              No hay elementos registrados en este nivel con los filtros actuales.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {elementosDelPlano.map((el) => {
                 const meta = getEstadoMeta(el?.estado);
                 const tipoMeta = getTipoMeta(el?.tipo);
+                const isRelocating = relocatingElementoId === el.id;
+
                 return (
-                  <button
+                  <div
                     key={el.id}
-                    type="button"
                     onClick={() => setSelectedElementoId(el.id)}
-                    className={`text-left p-3 rounded-xl border transition-all active:scale-[0.99] ${
-                      selectedElementoId === el.id
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        setSelectedElementoId(el.id);
+                      }
+                    }}
+                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                      isRelocating
+                        ? "border-amber-400 bg-amber-50/60 ring-2 ring-amber-200"
+                        : selectedElementoId === el.id
                         ? "border-sky-500 bg-sky-50/40 ring-2 ring-sky-200"
                         : "border-slate-200 hover:bg-slate-50"
                     }`}
@@ -532,15 +1018,46 @@ export function ObraDetalleClient({
                         {meta.label}
                       </span>
                     </div>
+
                     <p className="text-xs text-slate-600 mt-1">
                       {tipoMeta.label} · {el.zona} · {el.dimensiones}
                     </p>
+                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">
+                      Posición: X {el.pos_x}% · Y {el.pos_y}%
+                    </p>
+
                     {el.motivo_retraso && (
                       <p className="text-[11px] text-rose-700 font-medium mt-1 truncate">
                         {el.motivo_retraso}
                       </p>
                     )}
-                  </button>
+
+                    <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleStartRelocate(el);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-semibold transition-colors"
+                      >
+                        <Move className="h-3 w-3" />
+                        Editar ubicación
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setConfirmDeleteTarget(el);
+                        }}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition-colors"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Eliminar
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>
@@ -552,7 +1069,7 @@ export function ObraDetalleClient({
       {pendingCoords && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50"
-          onClick={() => setPendingCoords(null)}
+          onClick={() => !creatingElemento && setPendingCoords(null)}
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -563,7 +1080,7 @@ export function ObraDetalleClient({
               <div>
                 <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
                   <Plus className="h-4 w-4 text-sky-600" />
-                  Nuevo elemento en plano
+                  Nuevo elemento en {activePlano?.piso ?? "plano"}
                 </h3>
                 <p className="text-xs text-slate-500 font-mono">
                   Posición: X {pendingCoords.posX}% · Y {pendingCoords.posY}%
@@ -648,6 +1165,7 @@ export function ObraDetalleClient({
             <div className="flex gap-2 pt-1">
               <button
                 type="button"
+                disabled={creatingElemento}
                 onClick={() => setPendingCoords(null)}
                 className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
               >
@@ -655,12 +1173,66 @@ export function ObraDetalleClient({
               </button>
               <button
                 type="submit"
-                className="flex-1 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold"
+                disabled={creatingElemento}
+                className="flex-1 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
+                {creatingElemento && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
                 Guardar marcador
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal de confirmación explícita para eliminar elemento */}
+      {confirmDeleteTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55"
+          onClick={() => !deleting && setConfirmDeleteTarget(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4"
+          >
+            <div className="flex items-start gap-3">
+              <div className="h-10 w-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+                <Trash2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Eliminar elemento {confirmDeleteTarget.codigo}
+                </h3>
+                <p className="text-xs text-slate-600 mt-1">
+                  ¿Confirmas que deseas eliminar permanentemente{" "}
+                  <strong>{confirmDeleteTarget.codigo}</strong> (
+                  {confirmDeleteTarget.piso} · {confirmDeleteTarget.zona}) y su
+                  historial de Supabase? Esta acción no se puede deshacer.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeleteTarget(null)}
+                className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDeleteElemento}
+                className="flex-1 h-10 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {deleting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {deleting ? "Eliminando..." : "Sí, eliminar elemento"}
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
@@ -670,14 +1242,31 @@ export function ObraDetalleClient({
         historial={historial}
         isDemoMode={isDemoMode}
         onClose={() => setSelectedElementoId(null)}
+        onStartRelocate={handleStartRelocate}
+        onRequestDelete={(el) => {
+          setSelectedElementoId(null);
+          setConfirmDeleteTarget(el);
+        }}
         onUpdateElemento={handleUpdateElemento}
       />
 
-      {/* Modal de importación con Gemini */}
+      {/* Modal para agregar nuevo nivel/piso */}
+      <NuevoNivelModal
+        isOpen={nuevoNivelOpen}
+        proyectoId={proyecto.id}
+        isDemoMode={isDemoMode}
+        existingCount={planosList.length}
+        onClose={() => setNuevoNivelOpen(false)}
+        onCreated={handleNivelCreated}
+      />
+
+      {/* Modal de cuadro de vanos editable e importación con Gemini */}
       <GeminiPlanoImporter
+        key={activePlano?.id ?? "no-plano"}
         isOpen={geminiOpen}
         proyectoId={proyecto.id}
         planoId={activePlano?.id ?? null}
+        defaultPiso={activePlano?.piso ?? "Piso 01"}
         isDemoMode={isDemoMode}
         onClose={() => setGeminiOpen(false)}
         onImportElementos={handleImportFromGemini}

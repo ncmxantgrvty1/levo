@@ -76,17 +76,32 @@ export interface HistorialElemento {
 
 export interface GeminiElementoSugerido {
   codigo: string;
+  tipo: TipoElemento | string;
+  piso: string;
+  zona: string;
+  dimensiones?: string;
+  ancho_mm?: number | null;
+  alto_mm?: number | null;
+  especificacion?: string;
+  descripcion?: string;
+}
+
+export interface CuadroVanoRow {
+  id: string;
+  codigo: string;
   tipo: TipoElemento;
   piso: string;
   zona: string;
-  dimensiones: string;
-  especificacion?: string;
+  ancho: string;
+  alto: string;
+  notas: string;
 }
 
 export interface ParsePlanoResponse {
   elementos: GeminiElementoSugerido[];
-  resumen: string;
-  modelo: string;
+  resumen?: string;
+  modelo?: string;
+  model?: string;
 }
 
 export const ESTADOS_ORDEN: EstadoElemento[] = [
@@ -173,6 +188,57 @@ export const TIPO_META: Record<TipoElemento, { label: string; shortLabel: string
   puerta: { label: "Puerta", shortLabel: "P" },
   muro_cortina: { label: "Muro cortina", shortLabel: "MC" },
 };
+
+/** Normaliza cualquier texto de tipo de elemento al enum permitido por `public.elementos`. */
+export function normalizeTipoElemento(raw?: string | null): TipoElemento {
+  const val = String(raw ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "_");
+  if (val === "ventana" || val === "mampara" || val === "puerta" || val === "muro_cortina") {
+    return val;
+  }
+  if (val.includes("muro") || val.includes("cortina") || val.includes("fachada")) {
+    return "muro_cortina";
+  }
+  if (val.includes("mampara") || val.includes("corrediza")) {
+    return "mampara";
+  }
+  if (val.includes("puerta")) {
+    return "puerta";
+  }
+  return "ventana";
+}
+
+function getPisoSortRank(piso: string): number {
+  const normalized = piso.trim().toLowerCase();
+  const numMatch = normalized.match(/-?\d+/);
+  const num = numMatch ? Number.parseInt(numMatch[0], 10) : 0;
+
+  if (normalized.includes("sotano") || normalized.includes("sótano")) {
+    return -1000 - Math.abs(num || 1);
+  }
+  if (normalized.includes("semisotano") || normalized.includes("semisótano")) {
+    return -500;
+  }
+  if (normalized.includes("azotea") || normalized.includes("techo") || normalized.includes("cubierta")) {
+    return 10000;
+  }
+  if (numMatch) {
+    return num;
+  }
+  return 5000;
+}
+
+/** Ordena niveles de obra en orden arquitectónico natural (Sótanos -> Pisos -> Azotea). */
+export function sortPlanosPorPiso(planos: Plano[]): Plano[] {
+  return [...planos].sort((a, b) => {
+    const rankA = getPisoSortRank(a.piso);
+    const rankB = getPisoSortRank(b.piso);
+    if (rankA !== rankB) return rankA - rankB;
+    return a.piso.localeCompare(b.piso, "es", { numeric: true });
+  });
+}
 
 /** Devuelve metadatos de estado con respaldo seguro ante valores nulos o desconocidos. */
 export function getEstadoMeta(estado?: string | null): EstadoMeta {

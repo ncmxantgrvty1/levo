@@ -9,6 +9,8 @@ import {
   History,
   Loader2,
   MapPin,
+  Move,
+  Trash2,
   User,
   X,
 } from "lucide-react";
@@ -28,6 +30,8 @@ interface ElementoDrawerProps {
   historial: HistorialElemento[];
   isDemoMode: boolean;
   onClose: () => void;
+  onStartRelocate?: (elemento: Elemento) => void;
+  onRequestDelete?: (elemento: Elemento) => void;
   onUpdateElemento: (
     elementoId: string,
     patch: Partial<Elemento>,
@@ -44,6 +48,8 @@ export function ElementoDrawer({
   historial,
   isDemoMode,
   onClose,
+  onStartRelocate,
+  onRequestDelete,
   onUpdateElemento,
 }: ElementoDrawerProps) {
   if (!elemento) return null;
@@ -55,6 +61,8 @@ export function ElementoDrawer({
       historial={historial}
       isDemoMode={isDemoMode}
       onClose={onClose}
+      onStartRelocate={onStartRelocate}
+      onRequestDelete={onRequestDelete}
       onUpdateElemento={onUpdateElemento}
     />
   );
@@ -65,6 +73,8 @@ interface ElementoDrawerContentProps {
   historial: HistorialElemento[];
   isDemoMode: boolean;
   onClose: () => void;
+  onStartRelocate?: (elemento: Elemento) => void;
+  onRequestDelete?: (elemento: Elemento) => void;
   onUpdateElemento: ElementoDrawerProps["onUpdateElemento"];
 }
 
@@ -73,6 +83,8 @@ function ElementoDrawerContent({
   historial,
   isDemoMode,
   onClose,
+  onStartRelocate,
+  onRequestDelete,
   onUpdateElemento,
 }: ElementoDrawerContentProps) {
   const [motivoRetraso, setMotivoRetraso] = useState(
@@ -261,15 +273,44 @@ function ElementoDrawerContent({
                 X: {elemento.pos_x}% · Y: {elemento.pos_y}%
               </span>
             </div>
-            {elemento.especificacion && (
-              <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-                <span className="text-slate-400 block">Especificación</span>
-                <span className="font-medium text-slate-800 block mt-0.5">
-                  {elemento.especificacion}
-                </span>
-              </div>
-            )}
+              {elemento.especificacion && (
+                <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+                  <span className="text-slate-400 block">Especificación</span>
+                  <span className="font-medium text-slate-800 block mt-0.5">
+                    {elemento.especificacion}
+                  </span>
+                </div>
+              )}
           </div>
+
+          {/* Acciones de ubicación y eliminación */}
+          {(onStartRelocate || onRequestDelete) && (
+            <div className="grid grid-cols-2 gap-2">
+              {onStartRelocate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onStartRelocate(elemento);
+                  }}
+                  className="h-10 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Move className="h-3.5 w-3.5" />
+                  Editar ubicación
+                </button>
+              )}
+              {onRequestDelete && (
+                <button
+                  type="button"
+                  onClick={() => onRequestDelete(elemento)}
+                  className="h-10 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Eliminar
+                </button>
+              )}
+            </div>
+          )}
 
           {/* Cambio de estado con un toque */}
           <div>

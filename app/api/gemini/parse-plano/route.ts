@@ -95,6 +95,7 @@ export async function POST(req: NextRequest) {
 
     const contentType = req.headers.get("content-type") ?? "";
     let texto = "";
+    let cuadroTexto = "";
     let file: File | null = null;
 
     if (contentType.includes("multipart/form-data")) {
@@ -105,6 +106,11 @@ export async function POST(req: NextRequest) {
         formData.get("notas") ??
         ""
       ).trim();
+
+      const rawCuadro = formData.get("cuadro");
+      if (typeof rawCuadro === "string" && rawCuadro.trim()) {
+        cuadroTexto = rawCuadro.trim();
+      }
 
       const candidate =
         formData.get("archivo") ??
@@ -122,13 +128,16 @@ export async function POST(req: NextRequest) {
     } else {
       const body = await req.json().catch(() => ({}));
       texto = String(body?.texto ?? body?.text ?? body?.notas ?? "").trim();
+      if (Array.isArray(body?.cuadro) && body.cuadro.length > 0) {
+        cuadroTexto = JSON.stringify(body.cuadro);
+      }
     }
 
-    if (!texto && !file) {
+    if (!texto && !cuadroTexto && !file) {
       return NextResponse.json(
         {
           error:
-            "Debes adjuntar un plano (PDF/imagen) o pegar el texto del cuadro de vanos.",
+            "Debes adjuntar un plano (PDF/imagen), filas en el cuadro de vanos o notas.",
         },
         { status: 400 }
       );
@@ -155,7 +164,10 @@ export async function POST(req: NextRequest) {
       "Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin explicaciones adicionales) con esta estructura exacta:",
       '{"elementos":[{"codigo":"V-402","tipo":"Ventana Proyectante","piso":"Piso 04","zona":"Fachada Norte","ancho_mm":2400,"alto_mm":1500,"descripcion":"Serie 42 DVH"}]}',
       "Si algún dato numérico no aparece, coloca null. Si no encuentras elementos, responde {\"elementos\":[]}.",
-      texto ? `Texto del cuadro de vanos o notas del plano:\n${texto}` : "",
+      cuadroTexto
+        ? `Cuadro de vanos estructurado (JSON):\n${cuadroTexto}`
+        : "",
+      texto ? `Notas generales del plano / texto adicional:\n${texto}` : "",
     ]
       .filter(Boolean)
       .join("\n\n");

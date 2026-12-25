@@ -5,9 +5,12 @@ import {
   Crosshair,
   ExternalLink,
   FileText,
+  ImageUp,
   Layers,
   Maximize2,
+  Move,
   Plus,
+  RotateCcw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
@@ -23,9 +26,21 @@ interface PlanoViewerProps {
   elementos: Elemento[];
   selectedElementoId: string | null;
   placementMode: boolean;
+  relocatingElemento: Elemento | null;
   onSelectElemento: (elemento: Elemento) => void;
   onPlaceAt?: (posX: number, posY: number) => void;
+  onRelocateElemento?: (elementoId: string, posX: number, posY: number) => void;
+  onCancelRelocate?: () => void;
   onTogglePlacementMode?: () => void;
+  onOpenReplaceFile?: () => void;
+}
+
+const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
+const MIN_ZOOM = 0.25;
+const MAX_ZOOM = 2.0;
+
+function clampPct(value: number): number {
+  return Math.max(0, Math.min(100, Number(value.toFixed(2))));
 }
 
 export function PlanoViewer({
@@ -33,38 +48,122 @@ export function PlanoViewer({
   elementos,
   selectedElementoId,
   placementMode,
+  relocatingElemento,
   onSelectElemento,
   onPlaceAt,
+  onRelocateElemento,
+  onCancelRelocate,
   onTogglePlacementMode,
+  onOpenReplaceFile,
 }: PlanoViewerProps) {
   const [zoom, setZoom] = useState<number>(1);
+  const [dragState, setDragState] = useState<{
+    id: string;
+    posX: number;
+    posY: number;
+    moved: boolean;
+  } | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
 
   function handleZoomIn() {
-    setZoom((prev) => Math.min(2.5, Number((prev + 0.25).toFixed(2))));
+    setZoom((prev) => {
+      const nextStep = ZOOM_STEPS.find((z) => z > prev + 0.001);
+      return nextStep ?? MAX_ZOOM;
+    });
   }
 
   function handleZoomOut() {
-    setZoom((prev) => Math.max(1, Number((prev - 0.25).toFixed(2))));
+    setZoom((prev) => {
+      const prevStep = [...ZOOM_STEPS].reverse().find((z) => z < prev - 0.001);
+      return prevStep ?? MIN_ZOOM;
+    });
   }
 
   function handleResetZoom() {
     setZoom(1);
   }
 
-  function handleSurfaceClick(event: React.MouseEvent<HTMLDivElement>) {
-    if (!placementMode || !onPlaceAt || !surfaceRef.current) return;
-
+  /** Calcula coordenadas normalizadas [0..100]% respecto al contenedor escalado actual. */
+  function computeCoordsFromClient(
+    clientX: number,
+    clientY: number
+  ): { posX: number; posY: number } | null {
+    if (!surfaceRef.current) return null;
     const rect = surfaceRef.current.getBoundingClientRect();
-    if (rect.width === 0 || rect.height === 0) return;
+    if (rect.width <= 0 || rect.height <= 0) return null;
 
-    const rawX = ((event.clientX - rect.left) / rect.width) * 100;
-    const rawY = ((event.clientY - rect.top) / rect.height) * 100;
+    const rawX = ((clientX - rect.left) / rect.width) * 100;
+    const rawY = ((clientY - rect.top) / rect.height) * 100;
+    return {
+      posX: clampPct(rawX),
+      posY: clampPct(rawY),
+    };
+  }
 
-    const posX = Math.max(0, Math.min(100, Number(rawX.toFixed(2))));
-    const posY = Math.max(0, Math.min(100, Number(rawY.toFixed(2))));
+  function handleSurfaceClick(event: React.MouseEvent<HTMLDivElement>) {
+    const coords = computeCoordsFromClient(event.clientX, event.clientY);
+    if (!coords) return;
 
-    onPlaceAt(posX, posY);
+    if (relocatingElemento && onRelocateElemento) {
+      onRelocateElemento(relocatingElemento.id, coords.posX, coords.posY);
+      return;
+    }
+
+    if (placementMode && onPlaceAt) {
+      onPlaceAt(coords.posX, coords.posY);
+    }
+  }
+
+  function handlePinPointerDown(
+    e: React.PointerEvent<HTMLButtonElement>,
+    el: Elemento
+  ) {
+    if (!relocatingElemento || relocatingElemento.id !== el.id) return;
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragState({
+      id: el.id,
+      posX: clampPct(el.pos_x),
+      posY: clampPct(el.pos_y),
+      moved: false,
+    });
+  }
+
+  function handlePinPointerMove(
+    e: React.PointerEvent<HTMLButtonElement>,
+    el: Elemento
+  ) {
+    if (!dragState || dragState.id !== el.id) return;
+    const coords = computeCoordsFromClient(e.clientX, e.clientY);
+    if (!coords) return;
+    setDragState({
+      id: el.id,
+      posX: coords.posX,
+      posY: coords.posY,
+      moved: true,
+    });
+  }
+
+  function handlePinPointerUp(
+    e: React.PointerEvent<HTMLButtonElement>,
+    el: Elemento
+  ) {
+    if (!dragState || dragState.id !== el.id) return;
+    e.stopPropagation();
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    const finalCoords =
+      computeCoordsFromClient(e.clientX, e.clientY) ?? {
+        posX: dragState.posX,
+        posY: dragState.posY,
+      };
+    const wasMoved = dragState.moved;
+    setDragState(null);
+
+    if (wasMoved && onRelocateElemento) {
+      onRelocateElemento(el.id, finalCoords.posX, finalCoords.posY);
+    }
   }
 
   if (!plano) {
@@ -72,17 +171,18 @@ export function PlanoViewer({
       <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-8 text-center">
         <Layers className="h-10 w-10 text-slate-300 mx-auto mb-3" />
         <p className="text-sm font-semibold text-slate-700">
-          No hay planos cargados para este nivel
+          No hay planos cargados para esta obra
         </p>
         <p className="text-xs text-slate-500 mt-1">
-          Sube un plano en PDF o imagen al bucket{" "}
-          <code className="font-mono">planos-pdf</code> o importa un cuadro de vanos con Gemini.
+          Agrega un nuevo nivel/piso con el botón &ldquo;+ Nuevo nivel&rdquo; o sube un
+          archivo desde el importador de Gemini.
         </p>
       </div>
     );
   }
 
   const isPdf = plano.archivo_tipo === "pdf";
+  const interactiveMode = placementMode || Boolean(relocatingElemento);
 
   return (
     <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden flex flex-col">
@@ -99,45 +199,79 @@ export function PlanoViewer({
           </div>
           <p className="text-[11px] text-slate-500 mt-0.5">
             {elementos.length}{" "}
-            {elementos.length === 1 ? "marcador" : "marcadores"} en este plano
+            {elementos.length === 1 ? "marcador" : "marcadores"} en este nivel ·
+            Zoom {Math.round(zoom * 100)}%
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
+          {/* Controles de zoom 25% a 200% */}
           <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white p-0.5">
             <button
               type="button"
               onClick={handleZoomOut}
-              disabled={zoom <= 1}
-              title="Alejar"
+              disabled={zoom <= MIN_ZOOM}
+              title="Alejar (mín. 25%)"
+              aria-label="Alejar zoom"
               className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40"
             >
               <ZoomOut className="h-4 w-4" />
             </button>
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              title="Ajustar al 100%"
-              className="px-2 py-1 text-xs font-semibold text-slate-700 tabular-nums hover:bg-slate-100 rounded-lg"
+
+            <select
+              aria-label="Porcentaje de zoom"
+              value={zoom}
+              onChange={(e) => setZoom(Number(e.target.value))}
+              className="h-8 px-1.5 text-xs font-semibold text-slate-800 bg-transparent focus:outline-none tabular-nums cursor-pointer"
             >
-              {Math.round(zoom * 100)}%
-            </button>
+              {ZOOM_STEPS.map((step) => (
+                <option key={step} value={step}>
+                  {Math.round(step * 100)}%
+                </option>
+              ))}
+            </select>
+
             <button
               type="button"
               onClick={handleZoomIn}
-              disabled={zoom >= 2.5}
-              title="Acercar"
+              disabled={zoom >= MAX_ZOOM}
+              title="Acercar (máx. 200%)"
+              aria-label="Acercar zoom"
               className="p-2 rounded-lg text-slate-600 hover:bg-slate-100 disabled:opacity-40"
             >
               <ZoomIn className="h-4 w-4" />
             </button>
+
+            <button
+              type="button"
+              onClick={handleResetZoom}
+              disabled={zoom === 1}
+              title="Restablecer al 100%"
+              className="px-2 py-1 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 rounded-lg inline-flex items-center gap-1 disabled:opacity-40"
+            >
+              <RotateCcw className="h-3 w-3" />
+              100%
+            </button>
           </div>
+
+          {onOpenReplaceFile && (
+            <button
+              type="button"
+              onClick={onOpenReplaceFile}
+              title="Cambiar o subir archivo de fondo del plano"
+              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-semibold transition-colors"
+            >
+              <ImageUp className="h-4 w-4 text-sky-600" />
+              <span className="hidden sm:inline">Cambiar plano</span>
+            </button>
+          )}
 
           {onTogglePlacementMode && (
             <button
               type="button"
               onClick={onTogglePlacementMode}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors ${
+              disabled={Boolean(relocatingElemento)}
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 ${
                 placementMode
                   ? "bg-sky-600 text-white shadow-xs"
                   : "bg-slate-900 text-white hover:bg-slate-800"
@@ -178,14 +312,35 @@ export function PlanoViewer({
         </div>
       )}
 
+      {relocatingElemento && (
+        <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-950 text-xs flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5">
+            <Move className="h-4 w-4 text-amber-600 shrink-0" />
+            <span>
+              <strong>Modo reubicación ({relocatingElemento.codigo}):</strong>{" "}
+              arrastra el pin o haz clic en el plano para asignar su nueva ubicación.
+            </span>
+          </span>
+          {onCancelRelocate && (
+            <button
+              type="button"
+              onClick={onCancelRelocate}
+              className="font-semibold text-amber-800 underline shrink-0"
+            >
+              Cancelar
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Área desplazable del plano */}
-      <div className="relative bg-slate-100 overflow-auto max-h-[68vh] sm:max-h-[72vh] touch-pan-x touch-pan-y">
+      <div className="relative bg-slate-100 overflow-auto max-h-[68vh] sm:max-h-[72vh] touch-pan-x touch-pan-y p-2 sm:p-3">
         <div
           ref={surfaceRef}
           onClick={handleSurfaceClick}
           style={{ width: `${zoom * 100}%` }}
-          className={`relative min-w-full select-none ${
-            placementMode ? "cursor-crosshair" : "cursor-default"
+          className={`relative mx-auto select-none bg-white shadow-xs ${
+            interactiveMode ? "cursor-crosshair" : "cursor-default"
           }`}
         >
           {isPdf ? (
@@ -194,7 +349,7 @@ export function PlanoViewer({
                 data={`${plano.archivo_url}#toolbar=0&navpanes=0`}
                 type="application/pdf"
                 className={`w-full h-full ${
-                  placementMode ? "pointer-events-none" : "pointer-events-auto"
+                  interactiveMode ? "pointer-events-none" : "pointer-events-auto"
                 }`}
               >
                 <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
@@ -224,33 +379,49 @@ export function PlanoViewer({
             />
           )}
 
-          {/* Capa de marcadores posicionados en porcentaje */}
+          {/* Capa de marcadores posicionados en porcentaje respecto al contenedor escalado */}
           <div className="absolute inset-0 pointer-events-none">
             {elementos.map((el) => {
               const meta = getEstadoMeta(el?.estado);
               const isSelected = el.id === selectedElementoId;
+              const isRelocating = relocatingElemento?.id === el.id;
+              const isDragging = dragState?.id === el.id;
+
+              const leftPct = isDragging
+                ? dragState.posX
+                : clampPct(el.pos_x ?? 50);
+              const topPct = isDragging
+                ? dragState.posY
+                : clampPct(el.pos_y ?? 50);
 
               return (
                 <button
                   key={el.id}
                   type="button"
+                  onPointerDown={(e) => handlePinPointerDown(e, el)}
+                  onPointerMove={(e) => handlePinPointerMove(e, el)}
+                  onPointerUp={(e) => handlePinPointerUp(e, el)}
                   onClick={(e) => {
                     e.stopPropagation();
+                    if (isRelocating) return;
                     onSelectElemento(el);
                   }}
                   style={{
-                    left: `${el.pos_x}%`,
-                    top: `${el.pos_y}%`,
+                    left: `${leftPct}%`,
+                    top: `${topPct}%`,
                   }}
                   aria-label={`${el.codigo} - ${meta.label}`}
-                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group flex items-center gap-1 px-2.5 py-1.5 rounded-full border-2 text-xs font-bold shadow-md transition-all active:scale-95 ${
+                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group flex items-center gap-1 px-2.5 py-1.5 rounded-full border-2 text-xs font-bold shadow-md transition-transform ${
                     meta.markerClass
                   } ${
-                    isSelected
+                    isRelocating
+                      ? "scale-120 ring-4 ring-amber-400 cursor-grab active:cursor-grabbing z-30 touch-none"
+                      : isSelected
                       ? "scale-115 ring-4 ring-slate-900/25 z-20"
-                      : "hover:scale-105 z-10"
+                      : "hover:scale-105 active:scale-95 z-10"
                   }`}
                 >
+                  {isRelocating && <Move className="h-3 w-3 shrink-0" />}
                   <span className="leading-none">{el.codigo}</span>
                   {(el.estado === "observado" || el.dias_retraso > 0) && (
                     <span className="h-2 w-2 rounded-full bg-white animate-ping" />
@@ -282,7 +453,7 @@ export function PlanoViewer({
         </div>
         <span className="inline-flex items-center gap-1 text-slate-400">
           <Maximize2 className="h-3 w-3" />
-          Toca un pin para actualizar estado
+          Zoom 25%–200% · Toca un pin para editar
         </span>
       </div>
     </div>
