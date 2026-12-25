@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
   Layers,
@@ -48,6 +49,8 @@ export function ObraDetalleClient({
   isDemoMode,
   userEmail,
 }: ObraDetalleClientProps) {
+  const router = useRouter();
+  const [planosList, setPlanosList] = useState<Plano[]>(planos);
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
   const [historial, setHistorial] =
     useState<HistorialElemento[]>(initialHistorial);
@@ -85,8 +88,9 @@ export function ObraDetalleClient({
   const [newResponsable, setNewResponsable] = useState("Cuadrilla Alpha");
 
   const activePlano = useMemo(
-    () => planos.find((p) => p.id === activePlanoId) ?? planos[0] ?? null,
-    [planos, activePlanoId]
+    () =>
+      planosList.find((p) => p.id === activePlanoId) ?? planosList[0] ?? null,
+    [planosList, activePlanoId]
   );
 
   // Suscripción Realtime a cambios de elementos en Supabase
@@ -281,7 +285,11 @@ export function ObraDetalleClient({
     }
   }
 
-  async function handleImportFromGemini(sugeridos: GeminiElementoSugerido[]) {
+  async function handleImportFromGemini(
+    sugeridos: GeminiElementoSugerido[],
+    overridePlanoId?: string
+  ) {
+    const targetPlanoId = overridePlanoId ?? activePlano?.id ?? null;
     const nowIso = new Date().toISOString();
     const nuevos: Elemento[] = sugeridos.map((s, idx) => ({
       id:
@@ -289,7 +297,7 @@ export function ObraDetalleClient({
           ? crypto.randomUUID()
           : `gem-${Date.now()}-${idx}`,
       proyecto_id: proyecto.id,
-      plano_id: activePlano?.id ?? null,
+      plano_id: targetPlanoId,
       codigo: s.codigo,
       tipo: s.tipo,
       piso: s.piso,
@@ -348,6 +356,20 @@ export function ObraDetalleClient({
     }
   }
 
+  function handlePlanoUpdated(planoActualizado: Plano) {
+    setPlanosList((prev) => {
+      const exists = prev.some((p) => p.id === planoActualizado.id);
+      if (exists) {
+        return prev.map((p) =>
+          p.id === planoActualizado.id ? planoActualizado : p
+        );
+      }
+      return [...prev, planoActualizado];
+    });
+    setActivePlanoId(planoActualizado.id);
+    router.refresh();
+  }
+
   return (
     <AppShell
       activeProyectoId={proyecto.id}
@@ -389,7 +411,7 @@ export function ObraDetalleClient({
         <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-xs space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {planos.map((pl) => {
+              {planosList.map((pl) => {
                 const isSelected = activePlano?.id === pl.id;
                 return (
                   <button
@@ -654,8 +676,12 @@ export function ObraDetalleClient({
       {/* Modal de importación con Gemini */}
       <GeminiPlanoImporter
         isOpen={geminiOpen}
+        proyectoId={proyecto.id}
+        planoId={activePlano?.id ?? null}
+        isDemoMode={isDemoMode}
         onClose={() => setGeminiOpen(false)}
         onImportElementos={handleImportFromGemini}
+        onPlanoUpdated={handlePlanoUpdated}
       />
     </AppShell>
   );

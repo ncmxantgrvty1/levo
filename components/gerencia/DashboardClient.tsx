@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -10,11 +11,13 @@ import {
   Clock,
   Layers,
   MapPin,
+  Plus,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
 import { MatrizElevacion } from "@/components/gerencia/MatrizElevacion";
+import { NuevaObraModal } from "@/components/gerencia/NuevaObraModal";
 import type { Elemento, EstadoElemento, Proyecto } from "@/lib/types/levo";
 
 interface DashboardClientProps {
@@ -30,12 +33,15 @@ export function DashboardClient({
   isDemoMode,
   userEmail,
 }: DashboardClientProps) {
+  const router = useRouter();
+  const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
   const [selectedProyectoId, setSelectedProyectoId] = useState<string>(
     proyectos[0]?.id ?? "todos"
   );
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoElemento | "todos">(
     "todos"
   );
+  const [nuevaObraOpen, setNuevaObraOpen] = useState(false);
 
   const elementosProyecto = useMemo(() => {
     if (selectedProyectoId === "todos") return elementos;
@@ -64,7 +70,15 @@ export function DashboardClient({
   }, [elementosProyecto]);
 
   const activeProyecto =
-    proyectos.find((p) => p.id === selectedProyectoId) ?? proyectos[0];
+    proyectosList.find((p) => p.id === selectedProyectoId) ?? proyectosList[0];
+
+  function handleObraCreada(nuevaObra: Proyecto) {
+    setProyectosList((prev) => [nuevaObra, ...prev]);
+    setSelectedProyectoId(nuevaObra.id);
+    setNuevaObraOpen(false);
+    router.push(`/obras/${nuevaObra.id}`);
+    router.refresh();
+  }
 
   return (
     <AppShell
@@ -97,19 +111,33 @@ export function DashboardClient({
                 }}
                 className="w-full sm:w-auto font-bold text-slate-900 text-sm sm:text-base bg-transparent focus:outline-none cursor-pointer"
               >
-                {proyectos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.codigo} · {p.nombre}
+                {proyectosList.length === 0 ? (
+                  <option value="todos">Sin obras registradas</option>
+                ) : (
+                  proyectosList.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.codigo} · {p.nombre}
+                    </option>
+                  ))
+                )}
+                {proyectosList.length > 1 && (
+                  <option value="todos">
+                    Todas las obras ({proyectosList.length})
                   </option>
-                ))}
-                {proyectos.length > 1 && (
-                  <option value="todos">Todas las obras ({proyectos.length})</option>
                 )}
               </select>
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setNuevaObraOpen(true)}
+              className="h-10 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              Nueva obra
+            </button>
             {activeProyecto && (
               <Link
                 href={`/obras/${activeProyecto.id}`}
@@ -204,6 +232,12 @@ export function DashboardClient({
           </div>
         </div>
       </div>
+
+      <NuevaObraModal
+        isOpen={nuevaObraOpen}
+        onClose={() => setNuevaObraOpen(false)}
+        onCreated={handleObraCreada}
+      />
     </AppShell>
   );
 }

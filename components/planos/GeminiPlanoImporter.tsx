@@ -1,24 +1,40 @@
 "use client";
 
 import React, { useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   CheckSquare,
   FileUp,
+  Image as ImageIcon,
   Loader2,
   Sparkles,
   Square,
   X,
 } from "lucide-react";
+import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import {
+  detectPlanoArchivoTipo,
+  isImageFile,
+  uploadPlanoArchivo,
+} from "@/lib/supabase/storage";
 import {
   getTipoMeta,
   type GeminiElementoSugerido,
   type ParsePlanoResponse,
+  type Plano,
 } from "@/lib/types/levo";
 
 interface GeminiPlanoImporterProps {
   isOpen: boolean;
+  proyectoId: string;
+  planoId?: string | null;
+  isDemoMode?: boolean;
   onClose: () => void;
-  onImportElementos: (elementos: GeminiElementoSugerido[]) => Promise<void>;
+  onImportElementos: (
+    elementos: GeminiElementoSugerido[],
+    overridePlanoId?: string
+  ) => Promise<void>;
+  onPlanoUpdated?: (plano: Plano) => void;
 }
 
 const EJEMPLO_CUADRO_VANOS = `CUADRO DE VANOS - PISO 04
@@ -29,18 +45,112 @@ MC-401 | Muro Cortina Sistema Stick Cristal Reflectivo | Piso 04 | Fachada Sur |
 
 export function GeminiPlanoImporter({
   isOpen,
+  proyectoId,
+  planoId = null,
+  isDemoMode = false,
   onClose,
   onImportElementos,
+  onPlanoUpdated,
 }: GeminiPlanoImporterProps) {
+  const router = useRouter();
   const [texto, setTexto] = useState(EJEMPLO_CUADRO_VANOS);
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [setAsPlanoImage, setSetAsPlanoImage] = useState(false);
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [savingBackgroundOnly, setSavingBackgroundOnly] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [resultado, setResultado] = useState<ParsePlanoResponse | null>(null);
   const [selectedIndices, setSelectedIndices] = useState<Set<number>>(new Set());
 
   if (!isOpen) return null;
+
+  function handleSelectArchivo(file: File | null) {
+    setArchivo(file);
+    setSetAsPlanoImage(file ? isImageFile(file) : false);
+  }
+
+  async function applyArchivoAlPlano(): Promise<string | undefined> {
+    if (!archivo || !setAsPlanoImage) {
+      return planoId ?? undefined;
+    }
+
+    const targetPlanoId = planoId || crypto.randomUUID();
+    const supabase = tryCreateBrowserClient();
+
+    if (!supabase || isDemoMode) {
+      const localUrl = URL.createObjectURL(archivo);
+      const nowIso = new Date().toISOString();
+      onPlanoUpdated?.({
+        id: targetPlanoId,
+        proyecto_id: proyectoId,
+        nombre: archivo.name.replace(/\.[^.]+$/, "") || "Plano actualizado",
+        piso: "Piso 01",
+        zona: "General",
+        archivo_url: localUrl,
+        archivo_tipo: detectPlanoArchivoTipo(archivo),
+        ancho_px: null,
+        alto_px: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+      return targetPlanoId;
+    }
+
+    const { publicUrl, archivoTipo } = await uploadPlanoArchivo(supabase, {
+      proyectoId,
+      planoId: targetPlanoId,
+      file: archivo,
+    });
+
+    if (planoId) {
+      const { data: updatedPlano, error: updateError } = await supabase
+        .from("planos")
+        .update({
+          archivo_url: publicUrl,
+          archivo_tipo: archivoTipo,
+        })
+        .eq("id", planoId)
+        .select()
+        .single();
+
+      if (updateError || !updatedPlano) {
+        throw new Error(
+          updateError?.message ||
+            "No se pudo actualizar el archivo del plano en Supabase."
+        );
+      }
+
+      onPlanoUpdated?.(updatedPlano as Plano);
+      router.refresh();
+      return (updatedPlano as Plano).id;
+    }
+
+    const { data: createdPlano, error: insertError } = await supabase
+      .from("planos")
+      .insert({
+        id: targetPlanoId,
+        proyecto_id: proyectoId,
+        nombre: archivo.name.replace(/\.[^.]+$/, "") || "Plano principal",
+        piso: "Piso 01",
+        zona: "General",
+        archivo_url: publicUrl,
+        archivo_tipo: archivoTipo,
+      })
+      .select()
+      .single();
+
+    if (insertError || !createdPlano) {
+      throw new Error(
+        insertError?.message ||
+          "No se pudo registrar el plano en Supabase."
+      );
+    }
+
+    onPlanoUpdated?.(createdPlano as Plano);
+    router.refresh();
+    return (createdPlano as Plano).id;
+  }
 
   async function handleAnalyze(e: React.FormEvent) {
     e.preventDefault();
@@ -92,6 +202,24 @@ export function GeminiPlanoImporter({
     });
   }
 
+  async function handleSaveBackgroundOnly() {
+    if (!archivo || !setAsPlanoImage) return;
+    setSavingBackgroundOnly(true);
+    setError(null);
+    try {
+      await applyArchivoAlPlano();
+      onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Error al establecer el archivo como imagen del plano."
+      );
+    } finally {
+      setSavingBackgroundOnly(false);
+    }
+  }
+
   async function handleConfirmImport() {
     if (!resultado) return;
     const elegidos = resultado.elementos.filter((_, i) =>
@@ -100,9 +228,17 @@ export function GeminiPlanoImporter({
     if (elegidos.length === 0) return;
 
     setImporting(true);
+    setError(null);
     try {
-      await onImportElementos(elegidos);
+      const resolvedPlanoId = await applyArchivoAlPlano();
+      await onImportElementos(elegidos, resolvedPlanoId);
       onClose();
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Error al guardar el plano o importar los elementos."
+      );
     } finally {
       setImporting(false);
     }
@@ -162,7 +298,7 @@ export function GeminiPlanoImporter({
                     type="button"
                     onClick={(e) => {
                       e.preventDefault();
-                      setArchivo(null);
+                      handleSelectArchivo(null);
                     }}
                     className="text-xs font-semibold text-rose-600 hover:underline"
                   >
@@ -172,10 +308,43 @@ export function GeminiPlanoImporter({
                 <input
                   type="file"
                   accept=".pdf,image/*"
-                  onChange={(e) => setArchivo(e.target.files?.[0] ?? null)}
+                  onChange={(e) =>
+                    handleSelectArchivo(e.target.files?.[0] ?? null)
+                  }
                   className="hidden"
                 />
               </label>
+
+              {archivo && (
+                <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={setAsPlanoImage}
+                      onChange={(e) => setSetAsPlanoImage(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
+                      <ImageIcon className="h-3.5 w-3.5 text-sky-600" />
+                      Establecer este archivo como imagen del plano
+                    </span>
+                  </label>
+
+                  {setAsPlanoImage && (
+                    <button
+                      type="button"
+                      disabled={savingBackgroundOnly || loading || importing}
+                      onClick={handleSaveBackgroundOnly}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {savingBackgroundOnly && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      Aplicar ahora al plano
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -199,7 +368,7 @@ export function GeminiPlanoImporter({
 
             <button
               type="submit"
-              disabled={loading || (!texto.trim() && !archivo)}
+              disabled={loading || savingBackgroundOnly || (!texto.trim() && !archivo)}
               className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
             >
               {loading ? (
@@ -277,12 +446,13 @@ export function GeminiPlanoImporter({
 
               <button
                 type="button"
-                disabled={importing || selectedIndices.size === 0}
+                disabled={importing || savingBackgroundOnly || selectedIndices.size === 0}
                 onClick={handleConfirmImport}
-                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold disabled:opacity-50"
+                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
               >
+                {importing && <Loader2 className="h-4 w-4 animate-spin" />}
                 {importing
-                  ? "Agregando al plano..."
+                  ? "Guardando plano e importando..."
                   : `Importar ${selectedIndices.size} elementos al plano`}
               </button>
             </div>
