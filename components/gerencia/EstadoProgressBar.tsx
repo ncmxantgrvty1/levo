@@ -7,6 +7,7 @@ import {
   type Elemento,
   type EstadoElemento,
 } from "@/lib/types/levo";
+import { calcularResumenAvance } from "@/lib/utils/avance";
 
 interface EstadoProgressBarProps {
   elementos: Elemento[];
@@ -19,55 +20,55 @@ export function EstadoProgressBar({
   elementos,
   selectedEstado = "todos",
   onSelectEstado,
-  title = "Avance físico multi-estado",
+  title = "Avance físico ponderado por estado",
 }: EstadoProgressBarProps) {
-  const total = elementos.length;
+  const resumen = calcularResumenAvance(elementos);
+  const total = resumen.total;
 
-  const conteos = ESTADOS_ORDEN.reduce<Record<EstadoElemento, number>>(
-    (acc, estado) => {
-      acc[estado] = elementos.filter((e) => e.estado === estado).length;
-      return acc;
-    },
-    {
-      pendiente: 0,
-      en_sitio: 0,
-      en_proceso: 0,
-      instalado: 0,
-      observado: 0,
-    }
-  );
-
-  const instaladosPct =
-    total > 0 ? Math.round((conteos.instalado / total) * 100) : 0;
+  const conteos: Record<EstadoElemento, number> = {
+    pendiente: resumen.pendientes,
+    en_sitio: resumen.enSitio,
+    en_proceso: resumen.enProceso,
+    instalado: resumen.instalados,
+    observado: resumen.observados,
+  };
 
   return (
-    <section className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
+    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div>
-          <h2 className="text-sm sm:text-base font-semibold text-slate-900">
+          <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">
             {title}
           </h2>
-          <p className="text-xs text-slate-500">
-            {total} {total === 1 ? "elemento registrado" : "elementos registrados"}
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            {total}{" "}
+            {total === 1 ? "elemento registrado" : "elementos registrados"} ·{" "}
+            {resumen.instalados} instalados · {resumen.enProcesoTotal} en
+            proceso · {resumen.observados} observados
           </p>
         </div>
 
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-2xl font-bold text-emerald-600 tabular-nums">
-            {instaladosPct}%
+        <div
+          title="Instalado 100% · Observado 75% · En proceso / en sitio 40% · Pendiente 0%"
+          className="flex items-baseline gap-1.5"
+        >
+          <span className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+            {resumen.avancePonderadoPct}%
           </span>
-          <span className="text-xs font-medium text-slate-500">instalado</span>
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+            ponderado
+          </span>
         </div>
       </div>
 
       {/* Barra apilada multi-estado */}
       <div
-        className="h-4 w-full rounded-full bg-slate-100 overflow-hidden flex border border-slate-200/80"
+        className="h-4 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/80 dark:border-slate-700"
         role="img"
-        aria-label={`Avance: ${instaladosPct}% instalado de ${total} elementos`}
+        aria-label={`Avance ponderado: ${resumen.avancePonderadoPct}% de ${total} elementos`}
       >
         {total === 0 ? (
-          <div className="h-full w-full bg-slate-100" />
+          <div className="h-full w-full bg-slate-100 dark:bg-slate-800" />
         ) : (
           ESTADOS_ORDEN.map((estado) => {
             const count = conteos[estado];
@@ -87,7 +88,9 @@ export function EstadoProgressBar({
                 style={{ width: `${widthPct}%` }}
                 title={`${meta.label}: ${count} (${Math.round(widthPct)}%)`}
                 className={`${meta.barClass} h-full transition-opacity ${
-                  onSelectEstado ? "cursor-pointer hover:opacity-90" : "cursor-default"
+                  onSelectEstado
+                    ? "cursor-pointer hover:opacity-90"
+                    : "cursor-default"
                 } ${isDimmed ? "opacity-30" : "opacity-100"}`}
               />
             );
@@ -114,20 +117,22 @@ export function EstadoProgressBar({
               className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-left transition-all ${
                 isSelected
                   ? `${meta.badgeClass} ring-2 ${meta.ringClass}`
-                  : "bg-slate-50/70 border-slate-200 hover:bg-slate-100/80"
+                  : "bg-slate-50/70 dark:bg-slate-800/70 border-slate-200 dark:border-slate-700 hover:bg-slate-100/80 dark:hover:bg-slate-800"
               } ${onSelectEstado ? "cursor-pointer" : "cursor-default"}`}
             >
               <div className="flex items-center gap-2 min-w-0">
-                <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${meta.dotClass}`} />
-                <span className="text-xs font-medium text-slate-700 truncate">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${meta.dotClass}`}
+                />
+                <span className="text-xs font-medium text-slate-700 dark:text-slate-200 truncate">
                   {meta.label}
                 </span>
               </div>
               <div className="text-right shrink-0">
-                <span className="text-xs font-bold text-slate-900 tabular-nums">
+                <span className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
                   {count}
                 </span>
-                <span className="text-[10px] text-slate-500 ml-1 tabular-nums">
+                <span className="text-[10px] text-slate-500 dark:text-slate-400 ml-1 tabular-nums">
                   ({pct}%)
                 </span>
               </div>

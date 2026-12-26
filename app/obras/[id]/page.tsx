@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 
 interface ObraPageProps {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ elemento?: string }>;
+  searchParams: Promise<{ elemento?: string; tab?: string; plano?: string }>;
 }
 
 export default async function ObraDetallePage({
@@ -14,21 +14,23 @@ export default async function ObraDetallePage({
   searchParams,
 }: ObraPageProps) {
   const { id } = await params;
-  const { elemento } = await searchParams;
+  const { elemento, tab, plano } = await searchParams;
   const data = await fetchObraDetail(id);
 
   if (!data.proyecto) {
     return (
-      <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center p-6 text-center">
-        <h1 className="text-xl font-bold text-slate-900">Obra no encontrada</h1>
-        <p className="text-sm text-slate-500 mt-1">
+      <div className="min-h-screen bg-slate-50 dark:bg-slate-950 flex flex-col items-center justify-center p-6 text-center">
+        <h1 className="text-xl font-bold text-slate-900 dark:text-white">
+          Obra no encontrada
+        </h1>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
           El proyecto solicitado no existe o no tienes permisos para visualizarlo.
         </p>
         <Link
-          href="/dashboard"
-          className="mt-4 px-4 py-2 rounded-xl bg-slate-900 text-white text-sm font-semibold"
+          href="/obras"
+          className="mt-4 px-4 py-2 rounded-xl bg-slate-900 dark:bg-sky-600 text-white text-sm font-semibold"
         >
-          Volver al panel gerencial
+          Volver a Obras
         </Link>
       </div>
     );
@@ -42,6 +44,8 @@ export default async function ObraDetallePage({
       initialElementos={data.elementos}
       initialHistorial={data.historial}
       initialSelectedElementoId={elemento ?? null}
+      initialTab={tab ?? null}
+      initialPlanoId={plano ?? null}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
       perfil={data.perfil}

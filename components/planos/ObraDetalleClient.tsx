@@ -6,20 +6,33 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  ArrowRight,
   Building,
+  Building2,
+  CalendarClock,
   CheckCircle2,
+  ClipboardList,
+  Clock,
+  History,
   Layers,
+  LayoutGrid,
   Loader2,
+  MapPin,
   Move,
   Plus,
   Search,
   Sparkles,
   Trash2,
+  Users,
   Wifi,
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionChart";
+import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
+import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
+import { MatrizElevacion } from "@/components/gerencia/MatrizElevacion";
+import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
 import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
 import { NuevoNivelModal } from "@/components/planos/NuevoNivelModal";
@@ -43,6 +56,7 @@ import {
   DEPARTAMENTO_SIN_ASIGNAR,
   ESTADO_META,
   ESTADOS_ORDEN,
+  PROYECTO_ESTADO_META,
   getEstadoMeta,
   getTipoMeta,
   normalizeDepartamento,
@@ -59,6 +73,8 @@ import {
 } from "@/lib/types/levo";
 import { calcularResumenAvance } from "@/lib/utils/avance";
 
+type ObraTab = "resumen" | "planos" | "elementos" | "seguimiento" | "historial";
+
 interface ObraDetalleClientProps {
   requestedProyectoId?: string;
   proyecto: Proyecto;
@@ -66,6 +82,8 @@ interface ObraDetalleClientProps {
   initialElementos: Elemento[];
   initialHistorial: HistorialElemento[];
   initialSelectedElementoId?: string | null;
+  initialTab?: string | null;
+  initialPlanoId?: string | null;
   isDemoMode: boolean;
   userEmail: string | null;
   perfil?: PerfilUsuario | null;
@@ -78,6 +96,26 @@ const DEPARTAMENTOS_SUGERIDOS = [
   "Terraza",
 ];
 
+function resolveInitialTab(
+  initialTab?: string | null,
+  initialSelectedElementoId?: string | null,
+  initialPlanoId?: string | null
+): ObraTab {
+  if (initialSelectedElementoId || initialPlanoId) {
+    return "planos";
+  }
+  if (
+    initialTab === "resumen" ||
+    initialTab === "planos" ||
+    initialTab === "elementos" ||
+    initialTab === "seguimiento" ||
+    initialTab === "historial"
+  ) {
+    return initialTab;
+  }
+  return "resumen";
+}
+
 export function ObraDetalleClient({
   requestedProyectoId,
   proyecto,
@@ -85,6 +123,8 @@ export function ObraDetalleClient({
   initialElementos,
   initialHistorial,
   initialSelectedElementoId = null,
+  initialTab = null,
+  initialPlanoId = null,
   isDemoMode,
   userEmail,
   perfil,
@@ -93,6 +133,9 @@ export function ObraDetalleClient({
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
   const viewerSectionRef = useRef<HTMLDivElement | null>(null);
 
+  const [activeTab, setActiveTab] = useState<ObraTab>(() =>
+    resolveInitialTab(initialTab, initialSelectedElementoId, initialPlanoId)
+  );
   const [proyectoActivo, setProyectoActivo] = useState<Proyecto>(proyecto);
   const [planosList, setPlanosList] = useState<Plano[]>(() =>
     sortPlanosPorPiso(planos)
@@ -101,6 +144,9 @@ export function ObraDetalleClient({
   const [historial, setHistorial] =
     useState<HistorialElemento[]>(initialHistorial);
   const [activePlanoId, setActivePlanoId] = useState<string>(() => {
+    if (initialPlanoId && planos.some((pl) => pl.id === initialPlanoId)) {
+      return initialPlanoId;
+    }
     if (initialSelectedElementoId) {
       const target = initialElementos.find(
         (e) => e.id === initialSelectedElementoId
@@ -112,6 +158,7 @@ export function ObraDetalleClient({
     const sorted = sortPlanosPorPiso(planos);
     return sorted[0]?.id ?? "";
   });
+  const [historialSearch, setHistorialSearch] = useState("");
   const [selectedElementoId, setSelectedElementoId] = useState<string | null>(
     initialSelectedElementoId
   );
@@ -848,6 +895,7 @@ export function ObraDetalleClient({
   }
 
   function handleStartRelocate(el: Elemento) {
+    setActiveTab("planos");
     if (el.plano_id && el.plano_id !== activePlano?.id) {
       setActivePlanoId(el.plano_id);
     }
@@ -855,10 +903,12 @@ export function ObraDetalleClient({
     setSelectedElementoId(null);
     setRelocatingElementoId(el.id);
     setStatusBanner(null);
-    viewerSectionRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "nearest",
-    });
+    setTimeout(() => {
+      viewerSectionRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "nearest",
+      });
+    }, 50);
   }
 
   async function handleRelocateElemento(
@@ -977,6 +1027,52 @@ export function ObraDetalleClient({
     }
   }
 
+  const elementoMap = useMemo(
+    () => new Map(elementos.map((e) => [e.id, e])),
+    [elementos]
+  );
+
+  const responsablesUnicos = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          elementos
+            .map((e) => e.responsable?.trim())
+            .filter((v): v is string => Boolean(v))
+        )
+      ),
+    [elementos]
+  );
+
+  const retrasosObraCount = useMemo(
+    () =>
+      elementos.filter(
+        (e) =>
+          e.estado === "observado" ||
+          e.dias_retraso > 0 ||
+          Boolean(e.motivo_retraso)
+      ).length,
+    [elementos]
+  );
+
+  const historialFiltrado = useMemo(() => {
+    const q = historialSearch.trim().toLowerCase();
+    const sorted = [...historial].sort((a, b) =>
+      b.created_at.localeCompare(a.created_at)
+    );
+    if (!q) return sorted;
+    return sorted.filter((h) => {
+      const el = elementoMap.get(h.elemento_id);
+      const text = `${el?.codigo ?? ""} ${el?.piso ?? ""} ${el?.departamento ?? ""} ${h.comentario ?? ""} ${h.motivo_retraso ?? ""} ${h.usuario_email ?? ""}`
+        .toLowerCase();
+      return text.includes(q);
+    });
+  }, [historial, historialSearch, elementoMap]);
+
+  const proyectoEstadoMeta =
+    PROYECTO_ESTADO_META[proyectoActivo.estado] ??
+    PROYECTO_ESTADO_META.en_ejecucion;
+
   return (
     <AppShell
       activeProyectoId={proyectoActivo.id}
@@ -991,12 +1087,17 @@ export function ObraDetalleClient({
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Link
-              href="/dashboard"
+              href="/obras"
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Obras
             </Link>
+            <span
+              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
+            >
+              {proyectoEstadoMeta.label}
+            </span>
             {realtimeActive && (
               <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
                 <Wifi className="h-3 w-3" />
@@ -1032,6 +1133,73 @@ export function ObraDetalleClient({
           </div>
         </div>
 
+        {/* Barra de pestañas de la ficha integral */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-1.5 shadow-xs flex items-center gap-1 overflow-x-auto no-scrollbar">
+          {[
+            {
+              key: "resumen" as const,
+              label: "Resumen",
+              icon: Building2,
+            },
+            {
+              key: "planos" as const,
+              label: "Planos y Ubicaciones",
+              icon: MapPin,
+              count: planosOrdenados.length,
+            },
+            {
+              key: "elementos" as const,
+              label: "Elementos",
+              icon: LayoutGrid,
+              count: elementos.length,
+            },
+            {
+              key: "seguimiento" as const,
+              label: "Seguimiento",
+              icon: ClipboardList,
+              count: retrasosObraCount,
+              alert: retrasosObraCount > 0,
+            },
+            {
+              key: "historial" as const,
+              label: "Historial",
+              icon: History,
+              count: historial.length,
+            },
+          ].map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.key;
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setActiveTab(tab.key)}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition-colors ${
+                  active
+                    ? "bg-slate-900 dark:bg-sky-600 text-white shadow-2xs"
+                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                {typeof tab.count === "number" && (
+                  <span
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                      active
+                        ? "bg-white/20 text-white"
+                        : tab.alert
+                        ? "bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Banner de feedback */}
         {statusBanner && (
           <div
@@ -1059,155 +1227,240 @@ export function ObraDetalleClient({
           </div>
         )}
 
-        {/* Cabecera de avance ponderado de obra y nivel */}
-        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                  Avance ponderado de obra
-                </span>
-                <span
-                  title="Instalado: 100% · Observado: 75% · En proceso / en sitio: 40% · Pendiente: 0%"
-                  className="text-lg sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums"
+        {/* TAB 1: RESUMEN */}
+        {activeTab === "resumen" && (
+          <div className="space-y-4">
+            {/* Ficha técnica general de la obra */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    Información general de la obra
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Cliente, fechas contractuales, niveles y responsables en
+                    campo
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveTab("planos")}
+                  className="h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
                 >
-                  {resumenObra.avancePonderadoPct}%{" "}
-                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                    ({resumenObra.total}{" "}
-                    {resumenObra.total === 1 ? "elemento" : "elementos"})
-                  </span>
-                </span>
+                  <MapPin className="h-3.5 w-3.5" />
+                  Abrir planos interactivos
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
               </div>
 
-              <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
-                {resumenObra.total > 0 &&
-                  ESTADOS_ORDEN.map((estado) => {
-                    const count = elementos.filter(
-                      (e) => e.estado === estado
-                    ).length;
-                    if (count === 0) return null;
-                    return (
-                      <div
-                        key={estado}
-                        style={{
-                          width: `${(count / resumenObra.total) * 100}%`,
-                        }}
-                        className={ESTADO_META[estado].barClass}
-                      />
-                    );
-                  })}
-              </div>
-
-              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                {resumenObra.instalados} instalados ·{" "}
-                {resumenObra.enProcesoTotal} en proceso ·{" "}
-                {resumenObra.observados} observados · {resumenObra.pendientes}{" "}
-                pendientes
-              </p>
-            </div>
-
-            {activePlano && (
-              <div className="lg:border-l lg:border-slate-200 dark:lg:border-slate-800 lg:pl-4 space-y-2">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                    Nivel activo · {activePlano.piso}
-                  </span>
-                  <span className="text-base sm:text-lg font-bold text-sky-600 dark:text-sky-400 tabular-nums">
-                    {resumenNivel.avancePonderadoPct}%{" "}
-                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                      ({resumenNivel.total}{" "}
-                      {resumenNivel.total === 1 ? "elem." : "elems."})
-                    </span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                  <span className="text-slate-400 block">Cliente</span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
+                    {proyectoActivo.cliente}
                   </span>
                 </div>
 
-                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                  <div
-                    className="h-full bg-sky-600 dark:bg-sky-500 transition-all"
-                    style={{ width: `${resumenNivel.avancePonderadoPct}%` }}
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                  <span className="text-slate-400 block">Ubicación</span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
+                    {proyectoActivo.ubicacion}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                  <span className="text-slate-400 inline-flex items-center gap-1">
+                    <CalendarClock className="h-3 w-3" />
+                    Cronograma contractual
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block tabular-nums">
+                    {proyectoActivo.fecha_inicio ?? "—"} →{" "}
+                    {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
+                  </span>
+                </div>
+
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                  <span className="text-slate-400 inline-flex items-center gap-1">
+                    <Users className="h-3 w-3" />
+                    Cuadrillas / Niveles
+                  </span>
+                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
+                    {responsablesUnicos.length} cuadrillas ·{" "}
+                    {planosOrdenados.length} niveles
+                  </span>
+                </div>
+              </div>
+            </section>
+
+            {/* Barra de avance ponderado */}
+            <EstadoProgressBar
+              elementos={elementos}
+              onSelectEstado={(est) => {
+                setEstadoFiltro(est);
+                setActiveTab("planos");
+              }}
+            />
+
+            {/* Gráfica de Avance Real vs Planificado + Proyección de Término */}
+            <AvanceProyeccionChart
+              proyecto={proyectoActivo}
+              elementos={elementos}
+              historial={historial}
+            />
+
+            {/* Carga y avance por responsable */}
+            <CargaResponsable elementos={elementos} />
+          </div>
+        )}
+
+        {/* TAB 2: PLANOS Y UBICACIONES */}
+        {activeTab === "planos" && (
+          <div className="space-y-4">
+            {/* Cabecera de avance ponderado de obra y nivel */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                      Avance ponderado de obra
+                    </span>
+                    <span
+                      title="Instalado: 100% · Observado: 75% · En proceso / en sitio: 40% · Pendiente: 0%"
+                      className="text-lg sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums"
+                    >
+                      {resumenObra.avancePonderadoPct}%{" "}
+                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                        ({resumenObra.total}{" "}
+                        {resumenObra.total === 1 ? "elemento" : "elementos"})
+                      </span>
+                    </span>
+                  </div>
+
+                  <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
+                    {resumenObra.total > 0 &&
+                      ESTADOS_ORDEN.map((estado) => {
+                        const count = elementos.filter(
+                          (e) => e.estado === estado
+                        ).length;
+                        if (count === 0) return null;
+                        return (
+                          <div
+                            key={estado}
+                            style={{
+                              width: `${(count / resumenObra.total) * 100}%`,
+                            }}
+                            className={ESTADO_META[estado].barClass}
+                          />
+                        );
+                      })}
+                  </div>
+
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                    {resumenObra.instalados} instalados ·{" "}
+                    {resumenObra.enProcesoTotal} en proceso ·{" "}
+                    {resumenObra.observados} observados ·{" "}
+                    {resumenObra.pendientes} pendientes
+                  </p>
+                </div>
+
+                {activePlano && (
+                  <div className="lg:border-l lg:border-slate-200 dark:lg:border-slate-800 lg:pl-4 space-y-2">
+                    <div className="flex flex-wrap items-baseline justify-between gap-2">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        Nivel activo · {activePlano.piso}
+                      </span>
+                      <span className="text-base sm:text-lg font-bold text-sky-600 dark:text-sky-400 tabular-nums">
+                        {resumenNivel.avancePonderadoPct}%{" "}
+                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                          ({resumenNivel.total}{" "}
+                          {resumenNivel.total === 1 ? "elem." : "elems."})
+                        </span>
+                      </span>
+                    </div>
+
+                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-sky-600 dark:bg-sky-500 transition-all"
+                        style={{
+                          width: `${resumenNivel.avancePonderadoPct}%`,
+                        }}
+                      />
+                    </div>
+
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                      {resumenNivel.instalados} instalados ·{" "}
+                      {resumenNivel.enProcesoTotal} en proceso ·{" "}
+                      {resumenNivel.observados} observados ·{" "}
+                      {resumenNivel.pendientes} pendientes
+                    </p>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Selector jerárquico Nivel -> Departamento + búsqueda y estados */}
+            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs space-y-3">
+              {/* Nivel 1: Pisos / Niveles */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                  {planosOrdenados.length === 0 ? (
+                    <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
+                      Sin niveles registrados aún
+                    </span>
+                  ) : (
+                    planosOrdenados.map((pl) => {
+                      const isSelected = activePlano?.id === pl.id;
+                      const lvlResumen = getLevelResumen(pl);
+                      return (
+                        <button
+                          key={pl.id}
+                          type="button"
+                          title={`${pl.piso}: ${lvlResumen.avancePonderadoPct}% ponderado (${lvlResumen.instalados} inst · ${lvlResumen.enProcesoTotal} proc · ${lvlResumen.observados} obs · ${lvlResumen.pendientes} pend)`}
+                          onClick={() => {
+                            setActivePlanoId(pl.id);
+                            setDepartamentoFiltro("todos");
+                            setRelocatingElementoId(null);
+                            setPlacementMode(false);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
+                            isSelected
+                              ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
+                              : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                          }`}
+                        >
+                          <Layers className="h-3.5 w-3.5" />
+                          <span>{pl.piso}</span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                              isSelected
+                                ? "bg-white/20 text-white"
+                                : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                            }`}
+                          >
+                            {lvlResumen.total} · {lvlResumen.avancePonderadoPct}%
+                          </span>
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+
+                <div className="relative sm:w-64">
+                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    placeholder="Buscar código, dpto., zona..."
+                    className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
                   />
                 </div>
-
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                  {resumenNivel.instalados} instalados ·{" "}
-                  {resumenNivel.enProcesoTotal} en proceso ·{" "}
-                  {resumenNivel.observados} observados ·{" "}
-                  {resumenNivel.pendientes} pendientes
-                </p>
               </div>
-            )}
-          </div>
-        </section>
 
-        {/* Gráfica de Avance Real vs Planificado + Proyección de Término */}
-        <AvanceProyeccionChart
-          proyecto={proyectoActivo}
-          elementos={elementos}
-          historial={historial}
-        />
-
-        {/* Selector jerárquico Nivel -> Departamento + búsqueda y estados */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs space-y-3">
-          {/* Nivel 1: Pisos / Niveles */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-              {planosOrdenados.length === 0 ? (
-                <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
-                  Sin niveles registrados aún
-                </span>
-              ) : (
-                planosOrdenados.map((pl) => {
-                  const isSelected = activePlano?.id === pl.id;
-                  const lvlResumen = getLevelResumen(pl);
-                  return (
-                    <button
-                      key={pl.id}
-                      type="button"
-                      title={`${pl.piso}: ${lvlResumen.avancePonderadoPct}% ponderado (${lvlResumen.instalados} inst · ${lvlResumen.enProcesoTotal} proc · ${lvlResumen.observados} obs · ${lvlResumen.pendientes} pend)`}
-                      onClick={() => {
-                        setActivePlanoId(pl.id);
-                        setDepartamentoFiltro("todos");
-                        setRelocatingElementoId(null);
-                        setPlacementMode(false);
-                      }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
-                        isSelected
-                          ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
-                          : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
-                      }`}
-                    >
-                      <Layers className="h-3.5 w-3.5" />
-                      <span>{pl.piso}</span>
-                      <span
-                        className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
-                          isSelected
-                            ? "bg-white/20 text-white"
-                            : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
-                        }`}
-                      >
-                        {lvlResumen.total} · {lvlResumen.avancePonderadoPct}%
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-
-            <div className="relative sm:w-64">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar código, dpto., zona..."
-                className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
-              />
-            </div>
-          </div>
-
-          {/* Nivel 2: Departamentos dentro del nivel activo */}
-          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">
+              {/* Nivel 2: Departamentos dentro del nivel activo */}
+              <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">
               <Building className="h-3.5 w-3.5" />
               Departamentos:
             </span>
@@ -1461,6 +1714,154 @@ export function ObraDetalleClient({
             </div>
           )}
         </section>
+          </div>
+        )}
+
+        {/* TAB 3: ELEMENTOS */}
+        {activeTab === "elementos" && (
+          <div className="space-y-4">
+            <EstadoProgressBar elementos={elementos} />
+            <MatrizElevacion
+              elementos={elementos}
+              onSelectElemento={(el) => setSelectedElementoId(el.id)}
+            />
+            <TablaRetrasos
+              elementos={elementos}
+              proyectos={[proyectoActivo]}
+              initialFilter="todos"
+            />
+          </div>
+        )}
+
+        {/* TAB 4: SEGUIMIENTO */}
+        {activeTab === "seguimiento" && (
+          <div className="space-y-4">
+            <TablaRetrasos
+              elementos={elementos}
+              proyectos={[proyectoActivo]}
+              initialFilter="retrasos"
+            />
+            <CargaResponsable elementos={elementos} />
+          </div>
+        )}
+
+        {/* TAB 5: HISTORIAL */}
+        {activeTab === "historial" && (
+          <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                  Historial de movimientos en obra
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Registro cronológico de cambios de estado, motivos y
+                  evidencias ({historialFiltrado.length})
+                </p>
+              </div>
+              <div className="relative sm:w-64">
+                <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={historialSearch}
+                  onChange={(e) => setHistorialSearch(e.target.value)}
+                  placeholder="Filtrar por código, usuario..."
+                  className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                />
+              </div>
+            </div>
+
+            {historialFiltrado.length === 0 ? (
+              <p className="text-xs text-slate-500 dark:text-slate-400 py-8 text-center">
+                No hay movimientos registrados para este criterio.
+              </p>
+            ) : (
+              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                {historialFiltrado.map((h) => {
+                  const el = elementoMap.get(h.elemento_id);
+                  const nuevoMeta = getEstadoMeta(h.estado_nuevo);
+                  const antMeta = h.estado_anterior
+                    ? getEstadoMeta(h.estado_anterior)
+                    : null;
+
+                  return (
+                    <div
+                      key={h.id}
+                      className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="space-y-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white">
+                            {el?.codigo ?? "Elemento"}
+                          </span>
+                          {el && (
+                            <span className="text-slate-500 dark:text-slate-400">
+                              {el.piso}
+                              {el.departamento ? ` · ${el.departamento}` : ""}
+                            </span>
+                          )}
+                          {antMeta && (
+                            <span className="text-slate-400">
+                              {antMeta.shortLabel} →
+                            </span>
+                          )}
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${nuevoMeta.badgeClass}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${nuevoMeta.dotClass}`}
+                            />
+                            {nuevoMeta.label}
+                          </span>
+                        </div>
+
+                        {h.comentario && (
+                          <p className="text-slate-600 dark:text-slate-300">
+                            {h.comentario}
+                          </p>
+                        )}
+                        {h.motivo_retraso && (
+                          <p className="text-rose-700 dark:text-rose-400 font-medium">
+                            Motivo: {h.motivo_retraso}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-3 shrink-0">
+                        <div className="text-right text-[11px] text-slate-400">
+                          {h.usuario_email && (
+                            <span className="block">{h.usuario_email}</span>
+                          )}
+                          <span className="inline-flex items-center gap-1 tabular-nums">
+                            <Clock className="h-3 w-3" />
+                            {new Date(h.created_at).toLocaleDateString("es-PE", {
+                              day: "2-digit",
+                              month: "short",
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })}
+                          </span>
+                        </div>
+                        {el && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (el.plano_id) setActivePlanoId(el.plano_id);
+                              setSelectedElementoId(el.id);
+                              setActiveTab("planos");
+                            }}
+                            className="px-2.5 py-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[11px] font-semibold hover:bg-sky-100 dark:hover:bg-sky-900/60"
+                          >
+                            Ver en plano
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
       </div>
 
       {/* Modal rápido para agregar departamento al nivel */}
