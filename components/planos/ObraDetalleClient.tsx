@@ -43,9 +43,11 @@ import {
   deleteElemento as deleteDemoElemento,
   fileToDemoUrl,
   getDemoObraDetail,
+  loadDemoState,
   updateElementoEstado as updateDemoElementoEstado,
   updateElementoUbicacion as updateDemoElementoUbicacion,
   updatePlanoArchivo as updateDemoPlanoArchivo,
+  updateProyectoCliente as updateDemoProyectoCliente,
 } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
@@ -53,6 +55,7 @@ import {
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import {
+  AREA_PERSONAL_META,
   DEPARTAMENTO_SIN_ASIGNAR,
   ESTADO_META,
   ESTADOS_ORDEN,
@@ -62,11 +65,14 @@ import {
   normalizeDepartamento,
   normalizeTipoElemento,
   sortPlanosPorPiso,
+  type AsignacionPersonal,
+  type Cliente,
   type Elemento,
   type EstadoElemento,
   type GeminiElementoSugerido,
   type HistorialElemento,
   type PerfilUsuario,
+  type Personal,
   type Plano,
   type Proyecto,
   type TipoElemento,
@@ -81,6 +87,9 @@ interface ObraDetalleClientProps {
   planos: Plano[];
   initialElementos: Elemento[];
   initialHistorial: HistorialElemento[];
+  clientes?: Cliente[];
+  personal?: Personal[];
+  asignaciones?: AsignacionPersonal[];
   initialSelectedElementoId?: string | null;
   initialTab?: string | null;
   initialPlanoId?: string | null;
@@ -122,6 +131,9 @@ export function ObraDetalleClient({
   planos,
   initialElementos,
   initialHistorial,
+  clientes = [],
+  personal = [],
+  asignaciones = [],
   initialSelectedElementoId = null,
   initialTab = null,
   initialPlanoId = null,
@@ -137,6 +149,11 @@ export function ObraDetalleClient({
     resolveInitialTab(initialTab, initialSelectedElementoId, initialPlanoId)
   );
   const [proyectoActivo, setProyectoActivo] = useState<Proyecto>(proyecto);
+  const [clientesCatalog, setClientesCatalog] = useState<Cliente[]>(clientes);
+  const [personalCatalog, setPersonalCatalog] = useState<Personal[]>(personal);
+  const [asignacionesObra, setAsignacionesObra] =
+    useState<AsignacionPersonal[]>(asignaciones);
+  const [savingClienteLink, setSavingClienteLink] = useState(false);
   const [planosList, setPlanosList] = useState<Plano[]>(() =>
     sortPlanosPorPiso(planos)
   );
@@ -221,12 +238,20 @@ export function ObraDetalleClient({
 
     const syncFromDemo = () => {
       const demoData = getDemoObraDetail(targetId);
+      const demoState = loadDemoState();
       if (demoData.proyecto) {
         setProyectoActivo(demoData.proyecto);
       }
       setPlanosList(demoData.planos);
       setElementos(demoData.elementos);
       setHistorial(demoData.historial);
+      setClientesCatalog(demoState.clientes);
+      setPersonalCatalog(demoState.personal);
+      setAsignacionesObra(
+        demoState.asignaciones.filter(
+          (a) => a.proyecto_id === (demoData.proyecto?.id ?? targetId)
+        )
+      );
       setActivePlanoId((prev) => {
         if (demoData.planos.some((pl) => pl.id === prev)) return prev;
         return demoData.planos[0]?.id ?? "";
@@ -1069,6 +1094,80 @@ export function ObraDetalleClient({
     });
   }, [historial, historialSearch, elementoMap]);
 
+  const clienteVinculado = useMemo(() => {
+    if (proyectoActivo.cliente_id) {
+      return (
+        clientesCatalog.find((c) => c.id === proyectoActivo.cliente_id) ?? null
+      );
+    }
+    const clean = proyectoActivo.cliente.trim().toLowerCase();
+    return (
+      clientesCatalog.find(
+        (c) => c.razon_social.trim().toLowerCase() === clean
+      ) ?? null
+    );
+  }, [clientesCatalog, proyectoActivo.cliente_id, proyectoActivo.cliente]);
+
+  async function handleChangeClienteVinculado(newClienteId: string) {
+    const found = clientesCatalog.find((c) => c.id === newClienteId) ?? null;
+    const nextClienteId = found ? found.id : null;
+    const nextClienteNombre = found ? found.razon_social : proyectoActivo.cliente;
+
+    if (isDemoMode) {
+      const updated = updateDemoProyectoCliente(
+        proyectoActivo.id,
+        nextClienteId,
+        nextClienteNombre
+      );
+      if (updated) {
+        setProyectoActivo(updated);
+      }
+      setStatusBanner({
+        type: "success",
+        text: found
+          ? `Obra vinculada al cliente ${found.razon_social}.`
+          : "Vínculo de cliente CRM actualizado.",
+      });
+      return;
+    }
+
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) return;
+
+    setSavingClienteLink(true);
+    try {
+      const { data, error } = await supabase
+        .from("proyectos")
+        .update({
+          cliente_id: nextClienteId,
+          cliente: nextClienteNombre,
+        })
+        .eq("id", proyectoActivo.id)
+        .select()
+        .single();
+
+      if (error || !data) {
+        setStatusBanner({
+          type: "error",
+          text:
+            error?.message || "No se pudo actualizar el cliente de la obra.",
+        });
+        return;
+      }
+
+      setProyectoActivo(data as Proyecto);
+      setStatusBanner({
+        type: "success",
+        text: found
+          ? `Cliente actualizado a ${found.razon_social}.`
+          : "Vínculo de cliente CRM desvinculado.",
+      });
+      router.refresh();
+    } finally {
+      setSavingClienteLink(false);
+    }
+  }
+
   const proyectoEstadoMeta =
     PROYECTO_ESTADO_META[proyectoActivo.estado] ??
     PROYECTO_ESTADO_META.en_ejecucion;
@@ -1255,11 +1354,33 @@ export function ObraDetalleClient({
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-                  <span className="text-slate-400 block">Cliente</span>
-                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
-                    {proyectoActivo.cliente}
-                  </span>
+                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-slate-400">Cliente (CRM)</span>
+                    {clienteVinculado && (
+                      <Link
+                        href="/clientes"
+                        className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                      >
+                        {clienteVinculado.tipo_documento}:{" "}
+                        {clienteVinculado.numero_documento}
+                      </Link>
+                    )}
+                  </div>
+                  <select
+                    disabled={savingClienteLink}
+                    value={proyectoActivo.cliente_id ?? clienteVinculado?.id ?? ""}
+                    onChange={(e) => handleChangeClienteVinculado(e.target.value)}
+                    aria-label="Vincular cliente CRM"
+                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+                  >
+                    <option value="">{proyectoActivo.cliente} (Solo texto)</option>
+                    {clientesCatalog.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.razon_social} ({c.numero_documento})
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
@@ -1310,7 +1431,77 @@ export function ObraDetalleClient({
             />
 
             {/* Carga y avance por responsable */}
-            <CargaResponsable elementos={elementos} />
+            <CargaResponsable
+              elementos={elementos}
+              personal={personalCatalog}
+              asignaciones={asignacionesObra}
+            />
+
+            {/* Equipo asignado a esta obra */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                    Equipo asignado a esta obra
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Supervisores, instaladores y personal técnico vinculado
+                  </p>
+                </div>
+                <Link
+                  href="/equipo"
+                  className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline shrink-0"
+                >
+                  Gestionar en Equipo →
+                </Link>
+              </div>
+
+              {asignacionesObra.length === 0 ? (
+                <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                  Sin asignaciones formales registradas todavía en esta obra.
+                </p>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {asignacionesObra.map((asig) => {
+                    const persona = personalCatalog.find(
+                      (p) => p.id === asig.personal_id
+                    );
+                    const planoAsig = asig.plano_id
+                      ? planosList.find((pl) => pl.id === asig.plano_id)
+                      : null;
+                    if (!persona) return null;
+                    const areaMeta = AREA_PERSONAL_META[persona.area];
+                    return (
+                      <div
+                        key={asig.id}
+                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 space-y-1 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-slate-900 dark:text-white truncate">
+                            {persona.nombre_completo}
+                          </span>
+                          <span
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${areaMeta.badgeClass}`}
+                          >
+                            {asig.rol_en_obra || areaMeta.label}
+                          </span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {persona.cuadrilla || persona.especialidad || areaMeta.label}
+                        </p>
+                        {(planoAsig || asig.departamento) && (
+                          <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
+                            {[planoAsig?.piso, asig.departamento]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
           </div>
         )}
 
@@ -1741,7 +1932,11 @@ export function ObraDetalleClient({
               proyectos={[proyectoActivo]}
               initialFilter="retrasos"
             />
-            <CargaResponsable elementos={elementos} />
+            <CargaResponsable
+              elementos={elementos}
+              personal={personalCatalog}
+              asignaciones={asignacionesObra}
+            />
           </div>
         )}
 
@@ -2047,10 +2242,22 @@ export function ObraDetalleClient({
               </label>
               <input
                 type="text"
+                list="nuevo-elemento-responsables"
                 value={newResponsable}
                 onChange={(e) => setNewResponsable(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
               />
+              <datalist id="nuevo-elemento-responsables">
+                {Array.from(
+                  new Set(
+                    personalCatalog
+                      .filter((p) => p.activo)
+                      .map((p) => p.cuadrilla?.trim() || p.nombre_completo)
+                  )
+                ).map((label) => (
+                  <option key={label} value={label} />
+                ))}
+              </datalist>
             </div>
 
             <div className="flex gap-2 pt-1">

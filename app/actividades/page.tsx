@@ -11,6 +11,8 @@ export default async function ActividadesPage() {
       initialProyectos={data.proyectos}
       initialElementos={data.elementos}
       initialHistorial={data.historial}
+      initialPersonal={data.personal}
+      initialAsignaciones={data.asignaciones}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
       perfil={data.perfil}

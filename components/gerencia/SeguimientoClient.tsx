@@ -17,10 +17,12 @@ import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
 import { DEMO_UPDATED_EVENT, loadDemoState } from "@/lib/demo/demo-store";
 import {
   getEstadoMeta,
+  type AsignacionPersonal,
   type Elemento,
   type EstadoElemento,
   type HistorialElemento,
   type PerfilUsuario,
+  type Personal,
   type Proyecto,
 } from "@/lib/types/levo";
 
@@ -28,6 +30,8 @@ interface SeguimientoClientProps {
   initialProyectos: Proyecto[];
   initialElementos: Elemento[];
   initialHistorial?: HistorialElemento[];
+  initialPersonal?: Personal[];
+  initialAsignaciones?: AsignacionPersonal[];
   initialFilter?: "todos" | "retrasos" | EstadoElemento;
   isDemoMode: boolean;
   userEmail: string | null;
@@ -42,6 +46,8 @@ export function SeguimientoClient({
   initialProyectos,
   initialElementos,
   initialHistorial = [],
+  initialPersonal = [],
+  initialAsignaciones = [],
   initialFilter = "todos",
   isDemoMode,
   userEmail,
@@ -54,6 +60,10 @@ export function SeguimientoClient({
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
   const [historial, setHistorial] =
     useState<HistorialElemento[]>(initialHistorial);
+  const [personalList, setPersonalList] =
+    useState<Personal[]>(initialPersonal);
+  const [asignacionesList, setAsignacionesList] =
+    useState<AsignacionPersonal[]>(initialAsignaciones);
   const [logSearch, setLogSearch] = useState("");
 
   useEffect(() => {
@@ -64,6 +74,8 @@ export function SeguimientoClient({
       setProyectos(state.proyectos);
       setElementos(state.elementos);
       setHistorial(state.historial);
+      setPersonalList(state.personal);
+      setAsignacionesList(state.asignaciones);
     };
 
     syncFromDemo();
@@ -280,7 +292,13 @@ export function SeguimientoClient({
           </section>
         )}
 
-        {activeTab === "cuadrillas" && <CargaResponsable elementos={elementos} />}
+        {activeTab === "cuadrillas" && (
+          <CargaResponsable
+            elementos={elementos}
+            personal={personalList}
+            asignaciones={asignacionesList}
+          />
+        )}
       </div>
     </AppShell>
   );

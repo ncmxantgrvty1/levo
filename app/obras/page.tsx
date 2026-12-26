@@ -19,6 +19,7 @@ export default async function ObrasPage({ searchParams }: ObrasPageProps) {
       planos={data.planos}
       elementos={data.elementos}
       historial={data.historial}
+      clientes={data.clientes}
       initialEstado={estado}
       initialFiltro={filtro}
       isDemoMode={data.isDemoMode}

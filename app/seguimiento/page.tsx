@@ -37,6 +37,8 @@ export default async function SeguimientoPage({
       initialProyectos={data.proyectos}
       initialElementos={data.elementos}
       initialHistorial={data.historial}
+      initialPersonal={data.personal}
+      initialAsignaciones={data.asignaciones}
       initialFilter={parseInitialFilter(estado)}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}

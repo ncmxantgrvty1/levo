@@ -20,6 +20,7 @@ import {
   ESTADO_META,
   ESTADOS_ORDEN,
   PROYECTO_ESTADO_META,
+  type Cliente,
   type Elemento,
   type EstadoProyecto,
   type HistorialElemento,
@@ -38,6 +39,7 @@ interface ObrasPortfolioClientProps {
   planos: Plano[];
   elementos: Elemento[];
   historial: HistorialElemento[];
+  clientes?: Cliente[];
   initialEstado?: string;
   initialFiltro?: string;
   isDemoMode: boolean;
@@ -60,6 +62,7 @@ export function ObrasPortfolioClient({
   planos,
   elementos,
   historial,
+  clientes = [],
   initialEstado,
   initialFiltro,
   isDemoMode,
@@ -73,6 +76,7 @@ export function ObrasPortfolioClient({
   const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
   const [historialList, setHistorialList] =
     useState<HistorialElemento[]>(historial);
+  const [clientesList, setClientesList] = useState<Cliente[]>(clientes);
 
   const [activeTab, setActiveTab] = useState<EstadoTab>(() => {
     if (
@@ -106,6 +110,7 @@ export function ObrasPortfolioClient({
       setPlanosList(state.planos);
       setElementosList(state.elementos);
       setHistorialList(state.historial);
+      setClientesList(state.clientes);
     };
 
     syncFromDemo();
@@ -455,6 +460,7 @@ export function ObrasPortfolioClient({
       <NuevaObraModal
         isOpen={nuevaObraOpen}
         isDemoMode={isDemoMode}
+        clientes={clientesList}
         onClose={() => setNuevaObraOpen(false)}
         onCreated={handleObraCreada}
       />

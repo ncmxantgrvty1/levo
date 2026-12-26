@@ -12,6 +12,7 @@ export default async function DashboardPage() {
       planos={data.planos}
       elementos={data.elementos}
       historial={data.historial}
+      clientes={data.clientes}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
       perfil={data.perfil}

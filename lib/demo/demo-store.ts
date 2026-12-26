@@ -1,6 +1,10 @@
 import {
+  MOCK_ASIGNACIONES_PERSONAL,
+  MOCK_CLIENTES,
+  MOCK_CLIENTE_CONTACTOS,
   MOCK_ELEMENTOS,
   MOCK_HISTORIAL,
+  MOCK_PERSONAL,
   MOCK_PLANOS,
   MOCK_PROYECTOS,
 } from "@/lib/data/mock-data";
@@ -11,14 +15,24 @@ import {
 import {
   normalizeTipoElemento,
   sortPlanosPorPiso,
+  type AreaPersonal,
+  type AsignacionPersonal,
+  type ClasificacionCliente,
+  type Cliente,
+  type ClienteContacto,
   type Elemento,
+  type EstadoCliente,
   type EstadoElemento,
   type EstadoProyecto,
   type HistorialElemento,
+  type Personal,
   type Plano,
   type Proyecto,
   type TipoArchivoPlano,
+  type TipoDocumentoCliente,
   type TipoElemento,
+  type TipoPersonaCliente,
+  type VinculoPersonal,
 } from "@/lib/types/levo";
 
 export const DEMO_STORAGE_KEY = "levo_demo_state_v2";
@@ -31,6 +45,10 @@ export interface DemoState {
   planos: Plano[];
   elementos: Elemento[];
   historial: HistorialElemento[];
+  clientes: Cliente[];
+  clienteContactos: ClienteContacto[];
+  personal: Personal[];
+  asignaciones: AsignacionPersonal[];
 }
 
 function getInitialDemoState(): DemoState {
@@ -39,6 +57,10 @@ function getInitialDemoState(): DemoState {
     planos: MOCK_PLANOS.map((pl) => ({ ...pl })),
     elementos: MOCK_ELEMENTOS.map((el) => ({ ...el })),
     historial: MOCK_HISTORIAL.map((h) => ({ ...h })),
+    clientes: MOCK_CLIENTES.map((c) => ({ ...c })),
+    clienteContactos: MOCK_CLIENTE_CONTACTOS.map((cc) => ({ ...cc })),
+    personal: MOCK_PERSONAL.map((per) => ({ ...per })),
+    asignaciones: MOCK_ASIGNACIONES_PERSONAL.map((a) => ({ ...a })),
   };
 }
 
@@ -74,12 +96,37 @@ export function loadDemoState(): DemoState {
       return initial;
     }
 
-    return {
+    const fallback = getInitialDemoState();
+    const needsBackfill =
+      !Array.isArray(parsed.clientes) ||
+      !Array.isArray(parsed.clienteContactos) ||
+      !Array.isArray(parsed.personal) ||
+      !Array.isArray(parsed.asignaciones);
+
+    const normalized: DemoState = {
       proyectos: parsed.proyectos,
       planos: parsed.planos,
       elementos: parsed.elementos,
       historial: parsed.historial,
+      clientes: Array.isArray(parsed.clientes)
+        ? parsed.clientes
+        : fallback.clientes,
+      clienteContactos: Array.isArray(parsed.clienteContactos)
+        ? parsed.clienteContactos
+        : fallback.clienteContactos,
+      personal: Array.isArray(parsed.personal)
+        ? parsed.personal
+        : fallback.personal,
+      asignaciones: Array.isArray(parsed.asignaciones)
+        ? parsed.asignaciones
+        : fallback.asignaciones,
     };
+
+    if (needsBackfill) {
+      window.localStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(normalized));
+    }
+
+    return normalized;
   } catch {
     return getInitialDemoState();
   }
@@ -139,6 +186,7 @@ export interface CreateDemoProyectoInput {
   nombre: string;
   ubicacion: string;
   cliente: string;
+  cliente_id?: string | null;
   estado: EstadoProyecto;
   fecha_inicio?: string | null;
   fecha_entrega_estimada?: string | null;
@@ -156,6 +204,7 @@ export function createProyecto(input: CreateDemoProyectoInput): Proyecto {
     nombre: input.nombre.trim(),
     ubicacion: input.ubicacion.trim(),
     cliente: input.cliente.trim(),
+    cliente_id: input.cliente_id ?? null,
     estado: input.estado,
     fecha_inicio: input.fecha_inicio || null,
     fecha_entrega_estimada: input.fecha_entrega_estimada || null,
@@ -169,6 +218,30 @@ export function createProyecto(input: CreateDemoProyectoInput): Proyecto {
   });
 
   return nuevo;
+}
+
+export function updateProyectoCliente(
+  proyectoId: string,
+  clienteId: string | null,
+  clienteNombre: string
+): Proyecto | null {
+  const state = loadDemoState();
+  const target = state.proyectos.find((p) => p.id === proyectoId);
+  if (!target) return null;
+
+  const updated: Proyecto = {
+    ...target,
+    cliente_id: clienteId,
+    cliente: clienteNombre.trim() || target.cliente,
+    updated_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    proyectos: state.proyectos.map((p) => (p.id === proyectoId ? updated : p)),
+  });
+
+  return updated;
 }
 
 export interface CreateDemoPlanoInput {
@@ -424,4 +497,335 @@ export function getDemoObraDetail(proyectoId: string): {
   const historial = state.historial.filter((h) => ids.has(h.elemento_id));
 
   return { proyecto, planos, elementos, historial };
+}
+
+// ---------------------------------------------------------------------------
+// CRUD Local: Clientes y Contactos
+// ---------------------------------------------------------------------------
+export interface DemoClienteInput {
+  tipo_persona: TipoPersonaCliente;
+  razon_social: string;
+  nombre_comercial?: string | null;
+  tipo_documento: TipoDocumentoCliente;
+  numero_documento: string;
+  clasificacion: ClasificacionCliente;
+  origen?: string | null;
+  estado: EstadoCliente;
+  direccion?: string | null;
+  telefono?: string | null;
+  email?: string | null;
+  notas?: string | null;
+}
+
+export function createDemoCliente(input: DemoClienteInput): Cliente {
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const nuevo: Cliente = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-cli-${Date.now()}`,
+    tipo_persona: input.tipo_persona,
+    razon_social: input.razon_social.trim(),
+    nombre_comercial: input.nombre_comercial?.trim() || null,
+    tipo_documento: input.tipo_documento,
+    numero_documento: input.numero_documento.trim(),
+    clasificacion: input.clasificacion,
+    origen: input.origen?.trim() || "directo",
+    estado: input.estado,
+    direccion: input.direccion?.trim() || null,
+    telefono: input.telefono?.trim() || null,
+    email: input.email?.trim() || null,
+    notas: input.notas?.trim() || null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  saveDemoState({
+    ...state,
+    clientes: [nuevo, ...state.clientes],
+  });
+  return nuevo;
+}
+
+export function updateDemoCliente(
+  clienteId: string,
+  patch: Partial<DemoClienteInput>
+): Cliente | null {
+  const state = loadDemoState();
+  const current = state.clientes.find((c) => c.id === clienteId);
+  if (!current) return null;
+
+  const updated: Cliente = {
+    ...current,
+    ...patch,
+    razon_social:
+      patch.razon_social !== undefined
+        ? patch.razon_social.trim()
+        : current.razon_social,
+    numero_documento:
+      patch.numero_documento !== undefined
+        ? patch.numero_documento.trim()
+        : current.numero_documento,
+    updated_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    clientes: state.clientes.map((c) => (c.id === clienteId ? updated : c)),
+  });
+  return updated;
+}
+
+export function deleteDemoCliente(clienteId: string): boolean {
+  const state = loadDemoState();
+  if (!state.clientes.some((c) => c.id === clienteId)) return false;
+
+  saveDemoState({
+    ...state,
+    clientes: state.clientes.filter((c) => c.id !== clienteId),
+    clienteContactos: state.clienteContactos.filter(
+      (cc) => cc.cliente_id !== clienteId
+    ),
+    proyectos: state.proyectos.map((p) =>
+      p.cliente_id === clienteId ? { ...p, cliente_id: null } : p
+    ),
+  });
+  return true;
+}
+
+export interface DemoClienteContactoInput {
+  cliente_id: string;
+  nombre: string;
+  cargo?: string | null;
+  telefono?: string | null;
+  email?: string | null;
+  es_principal: boolean;
+}
+
+export function createDemoClienteContacto(
+  input: DemoClienteContactoInput
+): ClienteContacto {
+  const state = loadDemoState();
+  const nuevo: ClienteContacto = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-cc-${Date.now()}`,
+    cliente_id: input.cliente_id,
+    nombre: input.nombre.trim(),
+    cargo: input.cargo?.trim() || null,
+    telefono: input.telefono?.trim() || null,
+    email: input.email?.trim() || null,
+    es_principal: input.es_principal,
+    created_at: new Date().toISOString(),
+  };
+
+  const nextContactos = input.es_principal
+    ? state.clienteContactos.map((cc) =>
+        cc.cliente_id === input.cliente_id ? { ...cc, es_principal: false } : cc
+      )
+    : state.clienteContactos;
+
+  saveDemoState({
+    ...state,
+    clienteContactos: [nuevo, ...nextContactos],
+  });
+  return nuevo;
+}
+
+export function updateDemoClienteContacto(
+  contactoId: string,
+  patch: Partial<DemoClienteContactoInput>
+): ClienteContacto | null {
+  const state = loadDemoState();
+  const current = state.clienteContactos.find((cc) => cc.id === contactoId);
+  if (!current) return null;
+
+  const updated: ClienteContacto = {
+    ...current,
+    ...patch,
+    nombre:
+      patch.nombre !== undefined ? patch.nombre.trim() : current.nombre,
+  };
+
+  const nextContactos = state.clienteContactos.map((cc) => {
+    if (cc.id === contactoId) return updated;
+    if (patch.es_principal && cc.cliente_id === current.cliente_id) {
+      return { ...cc, es_principal: false };
+    }
+    return cc;
+  });
+
+  saveDemoState({
+    ...state,
+    clienteContactos: nextContactos,
+  });
+  return updated;
+}
+
+export function deleteDemoClienteContacto(contactoId: string): boolean {
+  const state = loadDemoState();
+  if (!state.clienteContactos.some((cc) => cc.id === contactoId)) return false;
+
+  saveDemoState({
+    ...state,
+    clienteContactos: state.clienteContactos.filter(
+      (cc) => cc.id !== contactoId
+    ),
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// CRUD Local: Personal y Asignaciones
+// ---------------------------------------------------------------------------
+export interface DemoPersonalInput {
+  perfil_id?: string | null;
+  nombre_completo: string;
+  documento?: string | null;
+  vinculo: VinculoPersonal;
+  area: AreaPersonal;
+  cuadrilla?: string | null;
+  especialidad?: string | null;
+  telefono?: string | null;
+  activo: boolean;
+}
+
+export function createDemoPersonal(input: DemoPersonalInput): Personal {
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const nuevo: Personal = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-per-${Date.now()}`,
+    perfil_id: input.perfil_id ?? null,
+    nombre_completo: input.nombre_completo.trim(),
+    documento: input.documento?.trim() || null,
+    vinculo: input.vinculo,
+    area: input.area,
+    cuadrilla: input.cuadrilla?.trim() || null,
+    especialidad: input.especialidad?.trim() || null,
+    telefono: input.telefono?.trim() || null,
+    activo: input.activo,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  saveDemoState({
+    ...state,
+    personal: [nuevo, ...state.personal],
+  });
+  return nuevo;
+}
+
+export function updateDemoPersonal(
+  personalId: string,
+  patch: Partial<DemoPersonalInput>
+): Personal | null {
+  const state = loadDemoState();
+  const current = state.personal.find((p) => p.id === personalId);
+  if (!current) return null;
+
+  const updated: Personal = {
+    ...current,
+    ...patch,
+    nombre_completo:
+      patch.nombre_completo !== undefined
+        ? patch.nombre_completo.trim()
+        : current.nombre_completo,
+    updated_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    personal: state.personal.map((p) => (p.id === personalId ? updated : p)),
+  });
+  return updated;
+}
+
+export function deleteDemoPersonal(personalId: string): boolean {
+  const state = loadDemoState();
+  if (!state.personal.some((p) => p.id === personalId)) return false;
+
+  saveDemoState({
+    ...state,
+    personal: state.personal.filter((p) => p.id !== personalId),
+    asignaciones: state.asignaciones.filter(
+      (a) => a.personal_id !== personalId
+    ),
+  });
+  return true;
+}
+
+export interface DemoAsignacionInput {
+  personal_id: string;
+  proyecto_id: string;
+  plano_id?: string | null;
+  departamento?: string | null;
+  rol_en_obra?: string | null;
+  fecha_inicio?: string | null;
+  fecha_fin?: string | null;
+  activo: boolean;
+}
+
+export function createDemoAsignacion(
+  input: DemoAsignacionInput
+): AsignacionPersonal {
+  const state = loadDemoState();
+  const nuevo: AsignacionPersonal = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-asig-${Date.now()}`,
+    personal_id: input.personal_id,
+    proyecto_id: input.proyecto_id,
+    plano_id: input.plano_id || null,
+    departamento: input.departamento?.trim() || null,
+    rol_en_obra: input.rol_en_obra?.trim() || "supervisor",
+    fecha_inicio: input.fecha_inicio || null,
+    fecha_fin: input.fecha_fin || null,
+    activo: input.activo,
+    created_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    asignaciones: [nuevo, ...state.asignaciones],
+  });
+  return nuevo;
+}
+
+export function updateDemoAsignacion(
+  asignacionId: string,
+  patch: Partial<DemoAsignacionInput>
+): AsignacionPersonal | null {
+  const state = loadDemoState();
+  const current = state.asignaciones.find((a) => a.id === asignacionId);
+  if (!current) return null;
+
+  const updated: AsignacionPersonal = {
+    ...current,
+    ...patch,
+  };
+
+  saveDemoState({
+    ...state,
+    asignaciones: state.asignaciones.map((a) =>
+      a.id === asignacionId ? updated : a
+    ),
+  });
+  return updated;
+}
+
+export function deleteDemoAsignacion(asignacionId: string): boolean {
+  const state = loadDemoState();
+  if (!state.asignaciones.some((a) => a.id === asignacionId)) return false;
+
+  saveDemoState({
+    ...state,
+    asignaciones: state.asignaciones.filter((a) => a.id !== asignacionId),
+  });
+  return true;
 }

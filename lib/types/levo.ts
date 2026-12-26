@@ -34,11 +34,99 @@ export interface Proyecto {
   nombre: string;
   ubicacion: string;
   cliente: string;
+  cliente_id?: string | null;
   estado: EstadoProyecto;
   fecha_inicio: string | null;
   fecha_entrega_estimada: string | null;
   created_at: string;
   updated_at: string;
+}
+
+export type TipoPersonaCliente = "empresa" | "persona";
+export type TipoDocumentoCliente = "RUC" | "DNI" | "CE" | "PASAPORTE";
+export type ClasificacionCliente =
+  | "constructora"
+  | "inmobiliaria"
+  | "arquitectura"
+  | "particular"
+  | "corporativo"
+  | "otro";
+export type EstadoCliente = "activo" | "inactivo" | "prospecto";
+
+export interface Cliente {
+  id: string;
+  empresa_id?: string;
+  tipo_persona: TipoPersonaCliente;
+  razon_social: string;
+  nombre_comercial: string | null;
+  tipo_documento: TipoDocumentoCliente;
+  numero_documento: string;
+  clasificacion: ClasificacionCliente;
+  origen: string | null;
+  estado: EstadoCliente;
+  direccion: string | null;
+  telefono: string | null;
+  email: string | null;
+  notas: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ClienteContacto {
+  id: string;
+  empresa_id?: string;
+  cliente_id: string;
+  nombre: string;
+  cargo: string | null;
+  telefono: string | null;
+  email: string | null;
+  es_principal: boolean;
+  created_at: string;
+}
+
+export type VinculoPersonal = "interno" | "externo";
+export type AreaPersonal =
+  | "gerencia"
+  | "administracion"
+  | "ingenieria_supervision"
+  | "produccion"
+  | "instalacion"
+  | "servicio_externo";
+
+export interface Personal {
+  id: string;
+  empresa_id?: string;
+  perfil_id: string | null;
+  nombre_completo: string;
+  documento: string | null;
+  vinculo: VinculoPersonal;
+  area: AreaPersonal;
+  cuadrilla: string | null;
+  especialidad: string | null;
+  telefono: string | null;
+  activo: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface AsignacionPersonal {
+  id: string;
+  empresa_id?: string;
+  personal_id: string;
+  proyecto_id: string;
+  plano_id: string | null;
+  departamento: string | null;
+  rol_en_obra: string | null;
+  fecha_inicio: string | null;
+  fecha_fin: string | null;
+  activo: boolean;
+  created_at: string;
+}
+
+export interface PerfilDisponible {
+  id: string;
+  nombre_completo: string | null;
+  rol: string | null;
 }
 
 export interface Plano {
@@ -347,3 +435,88 @@ export const MOTIVOS_RETRASO_COMUNES: string[] = [
   "Clima / restricción de izaje",
   "Cambio de ingeniería pendiente",
 ];
+
+export const CLASIFICACION_CLIENTE_META: Record<
+  ClasificacionCliente,
+  { label: string }
+> = {
+  constructora: { label: "Constructora" },
+  inmobiliaria: { label: "Inmobiliaria" },
+  arquitectura: { label: "Estudio de Arquitectura" },
+  particular: { label: "Particular" },
+  corporativo: { label: "Corporativo" },
+  otro: { label: "Otro" },
+};
+
+export const ESTADO_CLIENTE_META: Record<
+  EstadoCliente,
+  { label: string; badgeClass: string }
+> = {
+  activo: {
+    label: "Activo",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700",
+  },
+  prospecto: {
+    label: "Prospecto",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700",
+  },
+  inactivo: {
+    label: "Inactivo",
+    badgeClass:
+      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-600",
+  },
+};
+
+export const AREA_PERSONAL_META: Record<
+  AreaPersonal,
+  { label: string; badgeClass: string }
+> = {
+  gerencia: {
+    label: "Gerencia",
+    badgeClass:
+      "bg-indigo-50 text-indigo-700 border-indigo-300 dark:bg-indigo-950/70 dark:text-indigo-300 dark:border-indigo-700",
+  },
+  administracion: {
+    label: "Administración",
+    badgeClass:
+      "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600",
+  },
+  ingenieria_supervision: {
+    label: "Ingeniería / Supervisión",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700",
+  },
+  produccion: {
+    label: "Producción / Planta",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700",
+  },
+  instalacion: {
+    label: "Instalación en Obra",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700",
+  },
+  servicio_externo: {
+    label: "Servicio Externo",
+    badgeClass:
+      "bg-violet-50 text-violet-700 border-violet-300 dark:bg-violet-950/70 dark:text-violet-300 dark:border-violet-700",
+  },
+};
+
+export const VINCULO_PERSONAL_META: Record<
+  VinculoPersonal,
+  { label: string; badgeClass: string }
+> = {
+  interno: {
+    label: "Interno",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-800",
+  },
+  externo: {
+    label: "Externo / Subcontrata",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800",
+  },
+};

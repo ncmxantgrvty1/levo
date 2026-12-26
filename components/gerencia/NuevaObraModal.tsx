@@ -13,11 +13,17 @@ import {
   readImageDimensions,
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
-import type { EstadoProyecto, Proyecto, TipoArchivoPlano } from "@/lib/types/levo";
+import type {
+  Cliente,
+  EstadoProyecto,
+  Proyecto,
+  TipoArchivoPlano,
+} from "@/lib/types/levo";
 
 interface NuevaObraModalProps {
   isOpen: boolean;
   isDemoMode: boolean;
+  clientes?: Cliente[];
   onClose: () => void;
   onCreated: (proyecto: Proyecto) => void;
 }
@@ -57,6 +63,7 @@ function createEmptyNivel(index: number): NivelInicialDraft {
 export function NuevaObraModal({
   isOpen,
   isDemoMode,
+  clientes = [],
   onClose,
   onCreated,
 }: NuevaObraModalProps) {
@@ -64,6 +71,8 @@ export function NuevaObraModal({
   const [nombre, setNombre] = useState("");
   const [ubicacion, setUbicacion] = useState("");
   const [cliente, setCliente] = useState("");
+  const [clienteId, setClienteId] = useState<string>("");
+  const clientesCatalog = clientes;
   const [estado, setEstado] = useState<EstadoProyecto>("en_ejecucion");
   const [fechaInicio, setFechaInicio] = useState("");
   const [fechaEntrega, setFechaEntrega] = useState("");
@@ -83,6 +92,7 @@ export function NuevaObraModal({
     setNombre("");
     setUbicacion("");
     setCliente("");
+    setClienteId("");
     setEstado("en_ejecucion");
     setFechaInicio("");
     setFechaEntrega("");
@@ -125,6 +135,7 @@ export function NuevaObraModal({
           nombre,
           ubicacion,
           cliente,
+          cliente_id: clienteId || null,
           estado,
           fecha_inicio: fechaInicio || null,
           fecha_entrega_estimada: fechaEntrega || null,
@@ -200,6 +211,7 @@ export function NuevaObraModal({
           nombre: nombre.trim(),
           ubicacion: ubicacion.trim(),
           cliente: cliente.trim(),
+          cliente_id: clienteId || null,
           estado,
           fecha_inicio: fechaInicio || null,
           fecha_entrega_estimada: fechaEntrega || null,
@@ -396,7 +408,32 @@ export function NuevaObraModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Cliente *
+                Cliente registrado (CRM)
+              </label>
+              <select
+                value={clienteId}
+                onChange={(e) => {
+                  const id = e.target.value;
+                  setClienteId(id);
+                  const found = clientesCatalog.find((c) => c.id === id);
+                  if (found) {
+                    setCliente(found.razon_social);
+                  }
+                }}
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              >
+                <option value="">Seleccionar de CRM o escribir abajo...</option>
+                {clientesCatalog.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.razon_social} ({c.tipo_documento}: {c.numero_documento})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Nombre de cliente (visible en obra) *
               </label>
               <input
                 type="text"

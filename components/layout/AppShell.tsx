@@ -122,7 +122,6 @@ export function AppShell({
         icon: Briefcase,
         active: pathname.startsWith("/clientes"),
         group: "gestion",
-        soon: true,
       },
       {
         key: "equipo",
@@ -132,7 +131,6 @@ export function AppShell({
         icon: Users,
         active: pathname.startsWith("/equipo"),
         group: "gestion",
-        soon: true,
       },
       {
         key: "reportes",

@@ -3,9 +3,11 @@
 import React from "react";
 import { SeguimientoClient } from "@/components/gerencia/SeguimientoClient";
 import type {
+  AsignacionPersonal,
   Elemento,
   HistorialElemento,
   PerfilUsuario,
+  Personal,
   Proyecto,
 } from "@/lib/types/levo";
 
@@ -13,6 +15,8 @@ interface ActividadesClientProps {
   initialProyectos: Proyecto[];
   initialElementos: Elemento[];
   initialHistorial?: HistorialElemento[];
+  initialPersonal?: Personal[];
+  initialAsignaciones?: AsignacionPersonal[];
   isDemoMode: boolean;
   userEmail: string | null;
   perfil?: PerfilUsuario | null;
@@ -22,6 +26,8 @@ export function ActividadesClient({
   initialProyectos,
   initialElementos,
   initialHistorial = [],
+  initialPersonal = [],
+  initialAsignaciones = [],
   isDemoMode,
   userEmail,
   perfil,
@@ -31,6 +37,8 @@ export function ActividadesClient({
       initialProyectos={initialProyectos}
       initialElementos={initialElementos}
       initialHistorial={initialHistorial}
+      initialPersonal={initialPersonal}
+      initialAsignaciones={initialAsignaciones}
       initialFilter="todos"
       isDemoMode={isDemoMode}
       userEmail={userEmail}

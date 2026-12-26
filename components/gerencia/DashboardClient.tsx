@@ -25,6 +25,7 @@ import { DEMO_UPDATED_EVENT, loadDemoState } from "@/lib/demo/demo-store";
 import {
   getEstadoMeta,
   PROYECTO_ESTADO_META,
+  type Cliente,
   type Elemento,
   type HistorialElemento,
   type PerfilUsuario,
@@ -42,6 +43,7 @@ interface DashboardClientProps {
   planos?: Plano[];
   elementos: Elemento[];
   historial?: HistorialElemento[];
+  clientes?: Cliente[];
   isDemoMode: boolean;
   userEmail: string | null;
   perfil?: PerfilUsuario | null;
@@ -73,6 +75,7 @@ export function DashboardClient({
   planos = [],
   elementos,
   historial = [],
+  clientes = [],
   isDemoMode,
   userEmail,
   perfil,
@@ -84,6 +87,7 @@ export function DashboardClient({
   const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
   const [historialList, setHistorialList] =
     useState<HistorialElemento[]>(historial);
+  const [clientesList, setClientesList] = useState<Cliente[]>(clientes);
   const [periodo, setPeriodo] = useState<PeriodoFiltro>("30d");
   const [nuevaObraOpen, setNuevaObraOpen] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
@@ -97,6 +101,7 @@ export function DashboardClient({
       setPlanosList(state.planos);
       setElementosList(state.elementos);
       setHistorialList(state.historial);
+      setClientesList(state.clientes);
     };
 
     syncFromDemo();
@@ -765,6 +770,7 @@ export function DashboardClient({
       <NuevaObraModal
         isOpen={nuevaObraOpen}
         isDemoMode={isDemoMode}
+        clientes={clientesList}
         onClose={() => setNuevaObraOpen(false)}
         onCreated={handleObraCreada}
       />

@@ -43,6 +43,9 @@ export default async function ObraDetallePage({
       planos={data.planos}
       initialElementos={data.elementos}
       initialHistorial={data.historial}
+      clientes={data.clientes}
+      personal={data.personal}
+      asignaciones={data.asignaciones}
       initialSelectedElementoId={elemento ?? null}
       initialTab={tab ?? null}
       initialPlanoId={plano ?? null}
