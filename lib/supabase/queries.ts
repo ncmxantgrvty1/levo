@@ -16,7 +16,9 @@ import type {
 
 export interface DashboardDataResult {
   proyectos: Proyecto[];
+  planos: Plano[];
   elementos: Elemento[];
+  historial: HistorialElemento[];
   isDemoMode: boolean;
   userEmail: string | null;
   perfil: PerfilUsuario | null;
@@ -88,7 +90,9 @@ async function fetchUserPerfil(
 function getDemoDashboardFallback(): DashboardDataResult {
   return {
     proyectos: MOCK_PROYECTOS,
+    planos: MOCK_PLANOS,
     elementos: MOCK_ELEMENTOS,
+    historial: MOCK_HISTORIAL,
     isDemoMode: true,
     userEmail: null,
     perfil: null,
@@ -133,21 +137,31 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
 
     const [
       { data: proyectosData, error: pErr },
+      { data: planosData, error: plErr },
       { data: elementosData, error: eErr },
+      { data: histData, error: hErr },
       perfil,
     ] = await Promise.all([
       supabase
         .from("proyectos")
         .select("*")
         .order("created_at", { ascending: false }),
+      supabase.from("planos").select("*").order("piso", { ascending: true }),
       supabase.from("elementos").select("*").order("codigo", { ascending: true }),
+      supabase
+        .from("historial_elementos")
+        .select("*")
+        .order("created_at", { ascending: false })
+        .limit(2000),
       fetchUserPerfil(supabase, user.id),
     ]);
 
     if (pErr) {
       return {
         proyectos: MOCK_PROYECTOS,
+        planos: MOCK_PLANOS,
         elementos: MOCK_ELEMENTOS,
+        historial: MOCK_HISTORIAL,
         isDemoMode: true,
         userEmail: user.email ?? null,
         perfil,
@@ -155,11 +169,15 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
     }
 
     const proyectos = (proyectosData ?? []) as Proyecto[];
+    const planos = plErr ? [] : ((planosData ?? []) as Plano[]);
     const elementos = eErr ? [] : ((elementosData ?? []) as Elemento[]);
+    const historial = hErr ? [] : ((histData ?? []) as HistorialElemento[]);
 
     return {
       proyectos,
+      planos,
       elementos,
+      historial,
       isDemoMode: false,
       userEmail: user.email ?? null,
       perfil,
@@ -235,7 +253,7 @@ export async function fetchObraDetail(
         .select("*")
         .in("elemento_id", elementIds)
         .order("created_at", { ascending: false })
-        .limit(100);
+        .limit(1000);
 
       historial = (histData ?? []) as HistorialElemento[];
     }

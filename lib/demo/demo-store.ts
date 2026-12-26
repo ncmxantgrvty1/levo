@@ -21,7 +21,7 @@ import {
   type TipoElemento,
 } from "@/lib/types/levo";
 
-export const DEMO_STORAGE_KEY = "levo_demo_state_v1";
+export const DEMO_STORAGE_KEY = "levo_demo_state_v2";
 export const DEMO_UPDATED_EVENT = "levo-demo-updated";
 
 const MAX_INLINE_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB para persistencia segura en localStorage

@@ -9,7 +9,9 @@ import {
   Building2,
   CheckCircle2,
   Clock,
+  FileDown,
   Layers,
+  Loader2,
   MapPin,
   Plus,
   Search,
@@ -22,13 +24,22 @@ import {
   ESTADOS_ORDEN,
   PROYECTO_ESTADO_META,
   type Elemento,
+  type HistorialElemento,
   type PerfilUsuario,
+  type Plano,
   type Proyecto,
 } from "@/lib/types/levo";
+import {
+  calcularProyeccionObra,
+  calcularResumenAvance,
+} from "@/lib/utils/avance";
+import { exportReporteGerencialPdf } from "@/lib/utils/pdf-report";
 
 interface DashboardClientProps {
   proyectos: Proyecto[];
+  planos?: Plano[];
   elementos: Elemento[];
+  historial?: HistorialElemento[];
   isDemoMode: boolean;
   userEmail: string | null;
   perfil?: PerfilUsuario | null;
@@ -36,16 +47,22 @@ interface DashboardClientProps {
 
 export function DashboardClient({
   proyectos,
+  planos = [],
   elementos,
+  historial = [],
   isDemoMode,
   userEmail,
   perfil,
 }: DashboardClientProps) {
   const router = useRouter();
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
+  const [planosList, setPlanosList] = useState<Plano[]>(planos);
   const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
+  const [historialList, setHistorialList] =
+    useState<HistorialElemento[]>(historial);
   const [search, setSearch] = useState("");
   const [nuevaObraOpen, setNuevaObraOpen] = useState(false);
+  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     if (!isDemoMode) return;
@@ -53,7 +70,9 @@ export function DashboardClient({
     const syncFromDemo = () => {
       const state = loadDemoState();
       setProyectosList(state.proyectos);
+      setPlanosList(state.planos);
       setElementosList(state.elementos);
+      setHistorialList(state.historial);
     };
 
     syncFromDemo();
@@ -62,17 +81,21 @@ export function DashboardClient({
   }, [isDemoMode]);
 
   const globalStats = useMemo(() => {
-    const totalObras = proyectosList.length;
-    const totalElementos = elementosList.length;
-    const instalados = elementosList.filter(
-      (e) => e.estado === "instalado"
-    ).length;
-    const observados = elementosList.filter(
+    const resumen = calcularResumenAvance(elementosList);
+    const conRetrasoElem = elementosList.filter(
       (e) => e.estado === "observado" || e.dias_retraso > 0
     ).length;
-    const avancePct =
-      totalElementos > 0 ? Math.round((instalados / totalElementos) * 100) : 0;
-    return { totalObras, totalElementos, instalados, observados, avancePct };
+
+    return {
+      totalObras: proyectosList.length,
+      totalElementos: resumen.total,
+      instalados: resumen.instalados,
+      enProcesoTotal: resumen.enProcesoTotal,
+      observados: resumen.observados,
+      pendientes: resumen.pendientes,
+      conRetrasoElem,
+      avancePct: resumen.avancePonderadoPct,
+    };
   }, [proyectosList, elementosList]);
 
   const proyectosFiltrados = useMemo(() => {
@@ -90,6 +113,22 @@ export function DashboardClient({
     setNuevaObraOpen(false);
     router.push(`/obras/${nuevaObra.id}`);
     router.refresh();
+  }
+
+  function handleExportPdf() {
+    setExportingPdf(true);
+    try {
+      exportReporteGerencialPdf({
+        empresaNombre: perfil?.empresa?.nombre ?? null,
+        isDemoMode,
+        proyectos: proyectosList,
+        planos: planosList,
+        elementos: elementosList,
+        historial: historialList,
+      });
+    } finally {
+      setExportingPdf(false);
+    }
   }
 
   return (
@@ -133,6 +172,22 @@ export function DashboardClient({
                   className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
                 />
               </div>
+            )}
+
+            {proyectosList.length > 0 && (
+              <button
+                type="button"
+                disabled={exportingPdf}
+                onClick={handleExportPdf}
+                className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
+              >
+                {exportingPdf ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+                ) : (
+                  <FileDown className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                )}
+                Exportar Reporte Gerencial (PDF)
+              </button>
             )}
 
             <button
@@ -206,23 +261,28 @@ export function DashboardClient({
                   {globalStats.totalElementos}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Ventanas, mamparas, puertas y MC
+                  Ventanas, mamparas, puertas, MC y barandas
                 </p>
               </div>
 
-              <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
+              <div
+                title="Avance ponderado: Instalado 100% · Observado 75% · En proceso/sitio 40% · Pendiente 0%"
+                className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs"
+              >
                 <div className="flex items-center justify-between text-emerald-700 dark:text-emerald-400 text-xs font-medium">
-                  <span>Avance global</span>
+                  <span>Avance ponderado</span>
                   <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                 </div>
                 <p className="text-2xl font-bold text-emerald-600 dark:text-emerald-400 mt-1.5 tabular-nums">
-                  {globalStats.instalados}{" "}
-                  <span className="text-sm font-semibold text-emerald-500">
-                    ({globalStats.avancePct}%)
+                  {globalStats.avancePct}%{" "}
+                  <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    ({globalStats.instalados}/{globalStats.totalElementos} inst.)
                   </span>
                 </p>
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                  Elementos instalados
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">
+                  {globalStats.instalados} inst. · {globalStats.enProcesoTotal}{" "}
+                  proc. · {globalStats.observados} obs. · {globalStats.pendientes}{" "}
+                  pend.
                 </p>
               </div>
 
@@ -232,7 +292,7 @@ export function DashboardClient({
                   <AlertTriangle className="h-4 w-4 text-rose-500" />
                 </div>
                 <p className="text-2xl font-bold text-rose-600 dark:text-rose-400 mt-1.5 tabular-nums">
-                  {globalStats.observados}
+                  {globalStats.conRetrasoElem}
                 </p>
                 <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Requieren atención en obra
@@ -251,21 +311,22 @@ export function DashboardClient({
                   const elems = elementosList.filter(
                     (e) => e.proyecto_id === proyecto.id
                   );
-                  const total = elems.length;
-                  const instalados = elems.filter(
-                    (e) => e.estado === "instalado"
-                  ).length;
-                  const enProceso = elems.filter(
-                    (e) => e.estado === "en_proceso" || e.estado === "en_sitio"
-                  ).length;
-                  const pendientes = elems.filter(
-                    (e) => e.estado === "pendiente"
-                  ).length;
-                  const observados = elems.filter(
-                    (e) => e.estado === "observado"
-                  ).length;
-                  const avancePct =
-                    total > 0 ? Math.round((instalados / total) * 100) : 0;
+                  const elemIds = new Set(elems.map((e) => e.id));
+                  const histObra = historialList.filter((h) =>
+                    elemIds.has(h.elemento_id)
+                  );
+                  const resumen = calcularResumenAvance(elems);
+                  const proyeccion = calcularProyeccionObra(
+                    proyecto,
+                    elems,
+                    histObra
+                  );
+                  const total = resumen.total;
+                  const instalados = resumen.instalados;
+                  const enProceso = resumen.enProcesoTotal;
+                  const pendientes = resumen.pendientes;
+                  const observados = resumen.observados;
+                  const avancePct = resumen.avancePonderadoPct;
 
                   const estadoMeta =
                     PROYECTO_ESTADO_META[proyecto.estado] ??
@@ -302,16 +363,31 @@ export function DashboardClient({
                           </span>
                         </p>
 
-                        {/* Progreso multi-estado */}
-                        <div className="space-y-1.5 pt-1">
-                          <div className="flex items-center justify-between text-xs">
+                        {/* Progreso multi-estado ponderado */}
+                        <div
+                          className="space-y-1.5 pt-1"
+                          title={`Avance ponderado: ${avancePct}% · ${instalados} instalados · ${enProceso} en proceso · ${observados} observados · ${pendientes} pendientes`}
+                        >
+                          <div className="flex items-center justify-between text-xs gap-2">
                             <span className="font-medium text-slate-600 dark:text-slate-300">
                               {total}{" "}
                               {total === 1 ? "elemento" : "elementos"}
                             </span>
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                              {avancePct}% instalado
-                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {proyeccion.estadoCronograma === "retraso" && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[10px] font-semibold tabular-nums">
+                                  +{proyeccion.diasDesviacion}d retraso
+                                </span>
+                              )}
+                              {proyeccion.estadoCronograma === "en_plazo" && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                  En plazo
+                                </span>
+                              )}
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                {avancePct}% ponderado
+                              </span>
+                            </div>
                           </div>
 
                           <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
@@ -332,6 +408,11 @@ export function DashboardClient({
                                 );
                               })}
                           </div>
+
+                          <p className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+                            {instalados} instalados · {enProceso} en proceso ·{" "}
+                            {observados} observados · {pendientes} pendientes
+                          </p>
                         </div>
 
                         {/* Resumen por estado */}

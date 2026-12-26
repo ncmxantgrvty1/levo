@@ -9,7 +9,9 @@ export default async function DashboardPage() {
   return (
     <DashboardClient
       proyectos={data.proyectos}
+      planos={data.planos}
       elementos={data.elementos}
+      historial={data.historial}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
       perfil={data.perfil}

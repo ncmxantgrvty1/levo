@@ -674,6 +674,7 @@ export function GeminiPlanoImporter({
                               <option value="mampara">Mampara</option>
                               <option value="puerta">Puerta</option>
                               <option value="muro_cortina">Muro cortina</option>
+                              <option value="baranda">Baranda</option>
                             </select>
                           </td>
                           <td className="p-1.5">

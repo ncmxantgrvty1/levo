@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionChart";
 import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
 import { NuevoNivelModal } from "@/components/planos/NuevoNivelModal";
@@ -40,6 +41,7 @@ import {
 } from "@/lib/supabase/storage";
 import {
   DEPARTAMENTO_SIN_ASIGNAR,
+  ESTADO_META,
   ESTADOS_ORDEN,
   getEstadoMeta,
   getTipoMeta,
@@ -55,6 +57,7 @@ import {
   type Proyecto,
   type TipoElemento,
 } from "@/lib/types/levo";
+import { calcularResumenAvance } from "@/lib/utils/avance";
 
 interface ObraDetalleClientProps {
   requestedProyectoId?: string;
@@ -325,10 +328,21 @@ export function ObraDetalleClient({
     [elementos, relocatingElementoId]
   );
 
-  function getLevelCount(plano: Plano): number {
-    return elementos.filter((el) =>
+  const resumenObra = useMemo(
+    () => calcularResumenAvance(elementos),
+    [elementos]
+  );
+
+  const resumenNivel = useMemo(
+    () => calcularResumenAvance(elementosDelNivel),
+    [elementosDelNivel]
+  );
+
+  function getLevelResumen(plano: Plano) {
+    const items = elementos.filter((el) =>
       el.plano_id ? el.plano_id === plano.id : el.piso === plano.piso
-    ).length;
+    );
+    return calcularResumenAvance(items);
   }
 
   function handleCrearDepartamento(e: React.FormEvent) {
@@ -1045,6 +1059,93 @@ export function ObraDetalleClient({
           </div>
         )}
 
+        {/* Cabecera de avance ponderado de obra y nivel */}
+        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                  Avance ponderado de obra
+                </span>
+                <span
+                  title="Instalado: 100% · Observado: 75% · En proceso / en sitio: 40% · Pendiente: 0%"
+                  className="text-lg sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums"
+                >
+                  {resumenObra.avancePonderadoPct}%{" "}
+                  <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                    ({resumenObra.total}{" "}
+                    {resumenObra.total === 1 ? "elemento" : "elementos"})
+                  </span>
+                </span>
+              </div>
+
+              <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
+                {resumenObra.total > 0 &&
+                  ESTADOS_ORDEN.map((estado) => {
+                    const count = elementos.filter(
+                      (e) => e.estado === estado
+                    ).length;
+                    if (count === 0) return null;
+                    return (
+                      <div
+                        key={estado}
+                        style={{
+                          width: `${(count / resumenObra.total) * 100}%`,
+                        }}
+                        className={ESTADO_META[estado].barClass}
+                      />
+                    );
+                  })}
+              </div>
+
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                {resumenObra.instalados} instalados ·{" "}
+                {resumenObra.enProcesoTotal} en proceso ·{" "}
+                {resumenObra.observados} observados · {resumenObra.pendientes}{" "}
+                pendientes
+              </p>
+            </div>
+
+            {activePlano && (
+              <div className="lg:border-l lg:border-slate-200 dark:lg:border-slate-800 lg:pl-4 space-y-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                    Nivel activo · {activePlano.piso}
+                  </span>
+                  <span className="text-base sm:text-lg font-bold text-sky-600 dark:text-sky-400 tabular-nums">
+                    {resumenNivel.avancePonderadoPct}%{" "}
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      ({resumenNivel.total}{" "}
+                      {resumenNivel.total === 1 ? "elem." : "elems."})
+                    </span>
+                  </span>
+                </div>
+
+                <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div
+                    className="h-full bg-sky-600 dark:bg-sky-500 transition-all"
+                    style={{ width: `${resumenNivel.avancePonderadoPct}%` }}
+                  />
+                </div>
+
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                  {resumenNivel.instalados} instalados ·{" "}
+                  {resumenNivel.enProcesoTotal} en proceso ·{" "}
+                  {resumenNivel.observados} observados ·{" "}
+                  {resumenNivel.pendientes} pendientes
+                </p>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Gráfica de Avance Real vs Planificado + Proyección de Término */}
+        <AvanceProyeccionChart
+          proyecto={proyectoActivo}
+          elementos={elementos}
+          historial={historial}
+        />
+
         {/* Selector jerárquico Nivel -> Departamento + búsqueda y estados */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs space-y-3">
           {/* Nivel 1: Pisos / Niveles */}
@@ -1057,11 +1158,12 @@ export function ObraDetalleClient({
               ) : (
                 planosOrdenados.map((pl) => {
                   const isSelected = activePlano?.id === pl.id;
-                  const count = getLevelCount(pl);
+                  const lvlResumen = getLevelResumen(pl);
                   return (
                     <button
                       key={pl.id}
                       type="button"
+                      title={`${pl.piso}: ${lvlResumen.avancePonderadoPct}% ponderado (${lvlResumen.instalados} inst · ${lvlResumen.enProcesoTotal} proc · ${lvlResumen.observados} obs · ${lvlResumen.pendientes} pend)`}
                       onClick={() => {
                         setActivePlanoId(pl.id);
                         setDepartamentoFiltro("todos");
@@ -1083,7 +1185,7 @@ export function ObraDetalleClient({
                             : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                         }`}
                       >
-                        {count}
+                        {lvlResumen.total} · {lvlResumen.avancePonderadoPct}%
                       </span>
                     </button>
                   );
@@ -1490,6 +1592,7 @@ export function ObraDetalleClient({
                   <option value="mampara">Mampara</option>
                   <option value="puerta">Puerta</option>
                   <option value="muro_cortina">Muro cortina</option>
+                  <option value="baranda">Baranda</option>
                 </select>
               </div>
 

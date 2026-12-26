@@ -5,7 +5,12 @@ export type EstadoElemento =
   | "instalado"
   | "observado";
 
-export type TipoElemento = "ventana" | "mampara" | "puerta" | "muro_cortina";
+export type TipoElemento =
+  | "ventana"
+  | "mampara"
+  | "puerta"
+  | "muro_cortina"
+  | "baranda";
 
 export type TipoArchivoPlano = "pdf" | "imagen";
 
@@ -245,6 +250,7 @@ export const TIPO_META: Record<TipoElemento, { label: string; shortLabel: string
   mampara: { label: "Mampara", shortLabel: "M" },
   puerta: { label: "Puerta", shortLabel: "P" },
   muro_cortina: { label: "Muro cortina", shortLabel: "MC" },
+  baranda: { label: "Baranda", shortLabel: "B" },
 };
 
 /** Normaliza cualquier texto de tipo de elemento al enum permitido por `public.elementos`. */
@@ -253,11 +259,20 @@ export function normalizeTipoElemento(raw?: string | null): TipoElemento {
     .trim()
     .toLowerCase()
     .replace(/\s+/g, "_");
-  if (val === "ventana" || val === "mampara" || val === "puerta" || val === "muro_cortina") {
+  if (
+    val === "ventana" ||
+    val === "mampara" ||
+    val === "puerta" ||
+    val === "muro_cortina" ||
+    val === "baranda"
+  ) {
     return val;
   }
   if (val.includes("muro") || val.includes("cortina") || val.includes("fachada")) {
     return "muro_cortina";
+  }
+  if (val.includes("baranda") || val.includes("pasamano")) {
+    return "baranda";
   }
   if (val.includes("mampara") || val.includes("corrediza")) {
     return "mampara";
