@@ -22,15 +22,19 @@ import {
   DEMO_UPDATED_EVENT,
   loadDemoState,
 } from "@/lib/demo/demo-store";
-import type { Elemento, EstadoElemento, Proyecto } from "@/lib/types/levo";
+import type {
+  Elemento,
+  EstadoElemento,
+  PerfilUsuario,
+  Proyecto,
+} from "@/lib/types/levo";
 
 interface DashboardClientProps {
   proyectos: Proyecto[];
   elementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre?: string | null;
-  empresaPlan?: string | null;
+  perfil?: PerfilUsuario | null;
 }
 
 export function DashboardClient({
@@ -38,8 +42,7 @@ export function DashboardClient({
   elementos,
   isDemoMode,
   userEmail,
-  empresaNombre,
-  empresaPlan,
+  perfil,
 }: DashboardClientProps) {
   const router = useRouter();
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
@@ -114,8 +117,7 @@ export function DashboardClient({
       activeProyectoId={activeProyecto?.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
-      empresaNombre={empresaNombre}
-      empresaPlan={empresaPlan}
+      perfil={perfil}
       title="Panel Gerencial de Avance"
       subtitle="Control consolidado de carpintería de vidrio y aluminio en obra"
     >
@@ -188,80 +190,110 @@ export function DashboardClient({
           </div>
         </div>
 
-        {/* Tarjetas KPI */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
-              <span>Total vanos</span>
-              <Layers className="h-4 w-4 text-slate-400" />
+        {/* Estado vacío para empresa nueva sin obras o panel gerencial */}
+        {proyectosList.length === 0 ? (
+          <section className="bg-white rounded-2xl border border-slate-200 p-8 sm:p-10 text-center shadow-xs">
+            <div className="h-14 w-14 rounded-2xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 mx-auto mb-4">
+              <Building2 className="h-7 w-7" />
             </div>
-            <p className="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
-              {stats.total}
+            <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+              {perfil?.empresa?.nombre
+                ? `Bienvenido a ${perfil.empresa.nombre}.`
+                : "Bienvenido a levo."}
+            </h2>
+            <p className="text-sm text-slate-600 mt-1.5 max-w-lg mx-auto">
+              Aún no tienes obras registradas — crea tu primera obra para
+              empezar.
             </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Ventanas, mamparas, puertas y MC
-            </p>
-          </div>
-
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between text-emerald-700 text-xs font-medium">
-              <span>Instalados</span>
-              <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+            <div className="mt-5">
+              <button
+                type="button"
+                onClick={() => setNuevaObraOpen(true)}
+                className="h-11 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+              >
+                <Plus className="h-4 w-4" />
+                + Nueva obra
+              </button>
             </div>
-            <p className="text-2xl font-bold text-emerald-600 mt-1.5 tabular-nums">
-              {stats.instalados}{" "}
-              <span className="text-sm font-semibold text-emerald-500">
-                ({stats.pct}%)
-              </span>
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Sellados y liberados en obra
-            </p>
-          </div>
+          </section>
+        ) : (
+          <>
+            {/* Tarjetas KPI */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div className="flex items-center justify-between text-slate-500 text-xs font-medium">
+                  <span>Total vanos</span>
+                  <Layers className="h-4 w-4 text-slate-400" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+                  {stats.total}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Ventanas, mamparas, puertas y MC
+                </p>
+              </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between text-amber-700 text-xs font-medium">
-              <span>En sitio / proceso</span>
-              <Clock className="h-4 w-4 text-amber-500" />
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div className="flex items-center justify-between text-emerald-700 text-xs font-medium">
+                  <span>Instalados</span>
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                </div>
+                <p className="text-2xl font-bold text-emerald-600 mt-1.5 tabular-nums">
+                  {stats.instalados}{" "}
+                  <span className="text-sm font-semibold text-emerald-500">
+                    ({stats.pct}%)
+                  </span>
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Sellados y liberados en obra
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div className="flex items-center justify-between text-amber-700 text-xs font-medium">
+                  <span>En sitio / proceso</span>
+                  <Clock className="h-4 w-4 text-amber-500" />
+                </div>
+                <p className="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
+                  {stats.activos}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Frentes activos de montaje
+                </p>
+              </div>
+
+              <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                <div className="flex items-center justify-between text-rose-700 text-xs font-medium">
+                  <span>Observados / retraso</span>
+                  <AlertTriangle className="h-4 w-4 text-rose-500" />
+                </div>
+                <p className="text-2xl font-bold text-rose-600 mt-1.5 tabular-nums">
+                  {stats.observados}
+                </p>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Requieren atención de supervisión
+                </p>
+              </div>
             </div>
-            <p className="text-2xl font-bold text-slate-900 mt-1.5 tabular-nums">
-              {stats.activos}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Frentes activos de montaje
-            </p>
-          </div>
 
-          <div className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between text-rose-700 text-xs font-medium">
-              <span>Observados / retraso</span>
-              <AlertTriangle className="h-4 w-4 text-rose-500" />
+            {/* Barra apilada multi-estado */}
+            <EstadoProgressBar
+              elementos={elementosProyecto}
+              selectedEstado={estadoFiltro}
+              onSelectEstado={setEstadoFiltro}
+            />
+
+            {/* Matriz de elevación + Carga por responsable */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+              <div className="lg:col-span-7">
+                <MatrizElevacion elementos={elementosFiltrados} />
+              </div>
+              <div className="lg:col-span-5">
+                <CargaResponsable elementos={elementosProyecto} />
+              </div>
             </div>
-            <p className="text-2xl font-bold text-rose-600 mt-1.5 tabular-nums">
-              {stats.observados}
-            </p>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Requieren atención de supervisión
-            </p>
-          </div>
-        </div>
-
-        {/* Barra apilada multi-estado */}
-        <EstadoProgressBar
-          elementos={elementosProyecto}
-          selectedEstado={estadoFiltro}
-          onSelectEstado={setEstadoFiltro}
-        />
-
-        {/* Matriz de elevación + Carga por responsable */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7">
-            <MatrizElevacion elementos={elementosFiltrados} />
-          </div>
-          <div className="lg:col-span-5">
-            <CargaResponsable elementos={elementosProyecto} />
-          </div>
-        </div>
+          </>
+        )}
       </div>
 
       <NuevaObraModal

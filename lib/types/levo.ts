@@ -11,6 +11,18 @@ export type TipoArchivoPlano = "pdf" | "imagen";
 
 export type EstadoProyecto = "planificacion" | "en_ejecucion" | "pausado" | "completado";
 
+export interface EmpresaInfo {
+  id: string;
+  nombre: string;
+  plan: string | null;
+}
+
+export interface PerfilUsuario {
+  nombre_completo: string | null;
+  rol: string | null;
+  empresa: EmpresaInfo | null;
+}
+
 export interface Proyecto {
   id: string;
   codigo: string;

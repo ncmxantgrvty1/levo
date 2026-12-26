@@ -12,8 +12,7 @@ export default async function DashboardPage() {
       elementos={data.elementos}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
-      empresaNombre={data.empresaNombre}
-      empresaPlan={data.empresaPlan}
+      perfil={data.perfil}
     />
   );
 }

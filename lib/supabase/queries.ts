@@ -9,6 +9,7 @@ import { tryCreateServerClient } from "@/lib/supabase/server";
 import type {
   Elemento,
   HistorialElemento,
+  PerfilUsuario,
   Plano,
   Proyecto,
 } from "@/lib/types/levo";
@@ -18,8 +19,7 @@ export interface DashboardDataResult {
   elementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre: string | null;
-  empresaPlan: string | null;
+  perfil: PerfilUsuario | null;
 }
 
 export interface ObraDetailResult {
@@ -29,8 +29,7 @@ export interface ObraDetailResult {
   historial: HistorialElemento[];
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre: string | null;
-  empresaPlan: string | null;
+  perfil: PerfilUsuario | null;
 }
 
 export interface ActividadesDataResult {
@@ -38,41 +37,51 @@ export interface ActividadesDataResult {
   elementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre: string | null;
-  empresaPlan: string | null;
+  perfil: PerfilUsuario | null;
 }
 
-async function fetchUserEmpresaInfo(
+async function fetchUserPerfil(
   supabase: SupabaseClient,
   userId: string
-): Promise<{ empresaNombre: string | null; empresaPlan: string | null }> {
+): Promise<PerfilUsuario | null> {
   try {
-    const { data, error } = await supabase
+    const { data: perfil, error } = await supabase
       .from("perfiles")
-      .select("empresas(nombre, plan)")
+      .select("nombre_completo, rol, empresas ( id, nombre, plan )")
       .eq("id", userId)
-      .maybeSingle();
+      .single();
 
-    if (error || !data) {
-      return { empresaNombre: null, empresaPlan: null };
+    if (error || !perfil) {
+      return null;
     }
 
-    const rawEmpresas = (
-      data as {
-        empresas?:
-          | { nombre?: string | null; plan?: string | null }
-          | Array<{ nombre?: string | null; plan?: string | null }>
-          | null;
-      }
-    ).empresas;
+    const row = perfil as {
+      nombre_completo?: string | null;
+      rol?: string | null;
+      empresas?:
+        | { id?: string; nombre?: string | null; plan?: string | null }
+        | Array<{ id?: string; nombre?: string | null; plan?: string | null }>
+        | null;
+    };
 
-    const empresa = Array.isArray(rawEmpresas) ? rawEmpresas[0] : rawEmpresas;
+    const rawEmpresa = Array.isArray(row.empresas)
+      ? row.empresas[0]
+      : row.empresas;
+
     return {
-      empresaNombre: empresa?.nombre ?? null,
-      empresaPlan: empresa?.plan ?? null,
+      nombre_completo: row.nombre_completo ?? null,
+      rol: row.rol ?? null,
+      empresa:
+        rawEmpresa && rawEmpresa.id && rawEmpresa.nombre
+          ? {
+              id: rawEmpresa.id,
+              nombre: rawEmpresa.nombre,
+              plan: rawEmpresa.plan ?? null,
+            }
+          : null,
     };
   } catch {
-    return { empresaNombre: null, empresaPlan: null };
+    return null;
   }
 }
 
@@ -82,8 +91,7 @@ function getDemoDashboardFallback(): DashboardDataResult {
     elementos: MOCK_ELEMENTOS,
     isDemoMode: true,
     userEmail: null,
-    empresaNombre: null,
-    empresaPlan: null,
+    perfil: null,
   };
 }
 
@@ -103,8 +111,7 @@ function getDemoObraFallback(proyectoId: string): ObraDetailResult {
     historial,
     isDemoMode: true,
     userEmail: null,
-    empresaNombre: null,
-    empresaPlan: null,
+    perfil: null,
   };
 }
 
@@ -127,14 +134,14 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
     const [
       { data: proyectosData, error: pErr },
       { data: elementosData, error: eErr },
-      empresaInfo,
+      perfil,
     ] = await Promise.all([
       supabase
         .from("proyectos")
         .select("*")
         .order("created_at", { ascending: false }),
       supabase.from("elementos").select("*").order("codigo", { ascending: true }),
-      fetchUserEmpresaInfo(supabase, user.id),
+      fetchUserPerfil(supabase, user.id),
     ]);
 
     if (pErr) {
@@ -143,8 +150,7 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
         elementos: MOCK_ELEMENTOS,
         isDemoMode: true,
         userEmail: user.email ?? null,
-        empresaNombre: empresaInfo.empresaNombre,
-        empresaPlan: empresaInfo.empresaPlan,
+        perfil,
       };
     }
 
@@ -156,8 +162,7 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
       elementos,
       isDemoMode: false,
       userEmail: user.email ?? null,
-      empresaNombre: empresaInfo.empresaNombre,
-      empresaPlan: empresaInfo.empresaPlan,
+      perfil,
     };
   } catch {
     return getDemoDashboardFallback();
@@ -182,15 +187,14 @@ export async function fetchObraDetail(
       return getDemoObraFallback(proyectoId);
     }
 
-    const [{ data: proyectoData, error: pErr }, empresaInfo] =
-      await Promise.all([
-        supabase
-          .from("proyectos")
-          .select("*")
-          .eq("id", proyectoId)
-          .maybeSingle(),
-        fetchUserEmpresaInfo(supabase, user.id),
-      ]);
+    const [{ data: proyectoData, error: pErr }, perfil] = await Promise.all([
+      supabase
+        .from("proyectos")
+        .select("*")
+        .eq("id", proyectoId)
+        .maybeSingle(),
+      fetchUserPerfil(supabase, user.id),
+    ]);
 
     if (pErr) {
       return getDemoObraFallback(proyectoId);
@@ -204,8 +208,7 @@ export async function fetchObraDetail(
         historial: [],
         isDemoMode: false,
         userEmail: user.email ?? null,
-        empresaNombre: empresaInfo.empresaNombre,
-        empresaPlan: empresaInfo.empresaPlan,
+        perfil,
       };
     }
 
@@ -244,8 +247,7 @@ export async function fetchObraDetail(
       historial,
       isDemoMode: false,
       userEmail: user.email ?? null,
-      empresaNombre: empresaInfo.empresaNombre,
-      empresaPlan: empresaInfo.empresaPlan,
+      perfil,
     };
   } catch {
     return getDemoObraFallback(proyectoId);

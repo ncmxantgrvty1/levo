@@ -19,13 +19,13 @@ import {
 } from "lucide-react";
 import { resetDemoData } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import type { PerfilUsuario } from "@/lib/types/levo";
 
 interface AppShellProps {
   children: React.ReactNode;
   activeProyectoId?: string;
   userEmail?: string | null;
-  empresaNombre?: string | null;
-  empresaPlan?: string | null;
+  perfil?: PerfilUsuario | null;
   isDemoMode?: boolean;
   title?: string;
   subtitle?: string;
@@ -36,8 +36,7 @@ export function AppShell({
   children,
   activeProyectoId = "11111111-1111-4111-8111-111111111101",
   userEmail,
-  empresaNombre,
-  empresaPlan,
+  perfil,
   isDemoMode = false,
   title,
   subtitle,
@@ -129,25 +128,29 @@ export function AppShell({
             </div>
           )}
 
-          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-800/60">
-            <div className="min-w-0">
-              {empresaNombre && (
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className="text-[11px] font-semibold text-sky-300 truncate">
-                    {empresaNombre}
+          <div className="flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl bg-slate-800/60">
+            <div className="min-w-0 flex-1">
+              {perfil?.empresa?.nombre && (
+                <div className="flex items-center gap-1.5 mb-1">
+                  <span className="text-xs font-bold text-white truncate">
+                    {perfil.empresa.nombre}
                   </span>
-                  {empresaPlan && (
-                    <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 shrink-0">
-                      {empresaPlan}
+                  {(perfil.empresa.plan || perfil.rol) && (
+                    <span className="text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 shrink-0">
+                      {perfil.empresa.plan || perfil.rol}
                     </span>
                   )}
                 </div>
               )}
-              <p className="text-xs font-medium text-slate-200 truncate">
+              <p className="text-xs font-medium text-slate-300 truncate">
                 {userEmail ?? "Visitante (Demo)"}
               </p>
-              <p className="text-[11px] text-slate-400">
-                {userEmail ? "Sesión Supabase" : "Almacenamiento local"}
+              <p className="text-[11px] text-slate-400 truncate">
+                {perfil?.nombre_completo
+                  ? `${perfil.nombre_completo}${perfil.rol && perfil.empresa?.plan ? ` · ${perfil.rol}` : ""}`
+                  : userEmail
+                  ? "Sesión Supabase"
+                  : "Almacenamiento local"}
               </p>
             </div>
             {userEmail ? (

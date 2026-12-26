@@ -47,6 +47,7 @@ import {
   type EstadoElemento,
   type GeminiElementoSugerido,
   type HistorialElemento,
+  type PerfilUsuario,
   type Plano,
   type Proyecto,
   type TipoElemento,
@@ -61,8 +62,7 @@ interface ObraDetalleClientProps {
   initialSelectedElementoId?: string | null;
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre?: string | null;
-  empresaPlan?: string | null;
+  perfil?: PerfilUsuario | null;
 }
 
 export function ObraDetalleClient({
@@ -74,8 +74,7 @@ export function ObraDetalleClient({
   initialSelectedElementoId = null,
   isDemoMode,
   userEmail,
-  empresaNombre,
-  empresaPlan,
+  perfil,
 }: ObraDetalleClientProps) {
   const router = useRouter();
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -864,8 +863,7 @@ export function ObraDetalleClient({
       activeProyectoId={proyectoActivo.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
-      empresaNombre={empresaNombre}
-      empresaPlan={empresaPlan}
+      perfil={perfil}
       title={proyectoActivo.nombre}
       subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
     >

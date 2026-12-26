@@ -7,15 +7,14 @@ import {
   DEMO_UPDATED_EVENT,
   loadDemoState,
 } from "@/lib/demo/demo-store";
-import type { Elemento, Proyecto } from "@/lib/types/levo";
+import type { Elemento, PerfilUsuario, Proyecto } from "@/lib/types/levo";
 
 interface ActividadesClientProps {
   initialProyectos: Proyecto[];
   initialElementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
-  empresaNombre?: string | null;
-  empresaPlan?: string | null;
+  perfil?: PerfilUsuario | null;
 }
 
 export function ActividadesClient({
@@ -23,8 +22,7 @@ export function ActividadesClient({
   initialElementos,
   isDemoMode,
   userEmail,
-  empresaNombre,
-  empresaPlan,
+  perfil,
 }: ActividadesClientProps) {
   const [proyectos, setProyectos] = useState<Proyecto[]>(initialProyectos);
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
@@ -48,8 +46,7 @@ export function ActividadesClient({
       activeProyectoId={proyectos[0]?.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
-      empresaNombre={empresaNombre}
-      empresaPlan={empresaPlan}
+      perfil={perfil}
       title="Actividades y Retrasos"
       subtitle="Seguimiento operativo, bloqueos de frente y reposiciones en obra"
     >
