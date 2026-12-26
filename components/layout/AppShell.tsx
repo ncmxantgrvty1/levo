@@ -24,6 +24,8 @@ interface AppShellProps {
   children: React.ReactNode;
   activeProyectoId?: string;
   userEmail?: string | null;
+  empresaNombre?: string | null;
+  empresaPlan?: string | null;
   isDemoMode?: boolean;
   title?: string;
   subtitle?: string;
@@ -34,6 +36,8 @@ export function AppShell({
   children,
   activeProyectoId = "11111111-1111-4111-8111-111111111101",
   userEmail,
+  empresaNombre,
+  empresaPlan,
   isDemoMode = false,
   title,
   subtitle,
@@ -127,6 +131,18 @@ export function AppShell({
 
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-800/60">
             <div className="min-w-0">
+              {empresaNombre && (
+                <div className="flex items-center gap-1.5 mb-0.5">
+                  <span className="text-[11px] font-semibold text-sky-300 truncate">
+                    {empresaNombre}
+                  </span>
+                  {empresaPlan && (
+                    <span className="text-[9px] uppercase tracking-wider px-1.5 py-0.2 rounded bg-sky-500/20 text-sky-200 border border-sky-400/30 shrink-0">
+                      {empresaPlan}
+                    </span>
+                  )}
+                </div>
+              )}
               <p className="text-xs font-medium text-slate-200 truncate">
                 {userEmail ?? "Visitante (Demo)"}
               </p>

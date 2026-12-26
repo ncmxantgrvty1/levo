@@ -14,6 +14,8 @@ interface ActividadesClientProps {
   initialElementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
+  empresaNombre?: string | null;
+  empresaPlan?: string | null;
 }
 
 export function ActividadesClient({
@@ -21,6 +23,8 @@ export function ActividadesClient({
   initialElementos,
   isDemoMode,
   userEmail,
+  empresaNombre,
+  empresaPlan,
 }: ActividadesClientProps) {
   const [proyectos, setProyectos] = useState<Proyecto[]>(initialProyectos);
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
@@ -44,6 +48,8 @@ export function ActividadesClient({
       activeProyectoId={proyectos[0]?.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
+      empresaNombre={empresaNombre}
+      empresaPlan={empresaPlan}
       title="Actividades y Retrasos"
       subtitle="Seguimiento operativo, bloqueos de frente y reposiciones en obra"
     >

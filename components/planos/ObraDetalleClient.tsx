@@ -61,6 +61,8 @@ interface ObraDetalleClientProps {
   initialSelectedElementoId?: string | null;
   isDemoMode: boolean;
   userEmail: string | null;
+  empresaNombre?: string | null;
+  empresaPlan?: string | null;
 }
 
 export function ObraDetalleClient({
@@ -72,6 +74,8 @@ export function ObraDetalleClient({
   initialSelectedElementoId = null,
   isDemoMode,
   userEmail,
+  empresaNombre,
+  empresaPlan,
 }: ObraDetalleClientProps) {
   const router = useRouter();
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
@@ -860,6 +864,8 @@ export function ObraDetalleClient({
       activeProyectoId={proyectoActivo.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
+      empresaNombre={empresaNombre}
+      empresaPlan={empresaPlan}
       title={proyectoActivo.nombre}
       subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
     >

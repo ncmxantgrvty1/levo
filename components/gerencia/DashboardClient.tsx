@@ -29,6 +29,8 @@ interface DashboardClientProps {
   elementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
+  empresaNombre?: string | null;
+  empresaPlan?: string | null;
 }
 
 export function DashboardClient({
@@ -36,6 +38,8 @@ export function DashboardClient({
   elementos,
   isDemoMode,
   userEmail,
+  empresaNombre,
+  empresaPlan,
 }: DashboardClientProps) {
   const router = useRouter();
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
@@ -110,6 +114,8 @@ export function DashboardClient({
       activeProyectoId={activeProyecto?.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
+      empresaNombre={empresaNombre}
+      empresaPlan={empresaPlan}
       title="Panel Gerencial de Avance"
       subtitle="Control consolidado de carpintería de vidrio y aluminio en obra"
     >

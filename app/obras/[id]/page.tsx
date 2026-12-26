@@ -44,6 +44,8 @@ export default async function ObraDetallePage({
       initialSelectedElementoId={elemento ?? null}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
+      empresaNombre={data.empresaNombre}
+      empresaPlan={data.empresaPlan}
     />
   );
 }
