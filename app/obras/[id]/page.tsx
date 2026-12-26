@@ -36,6 +36,7 @@ export default async function ObraDetallePage({
 
   return (
     <ObraDetalleClient
+      requestedProyectoId={id}
       proyecto={data.proyecto}
       planos={data.planos}
       initialElementos={data.elementos}

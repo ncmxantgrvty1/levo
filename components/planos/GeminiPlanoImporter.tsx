@@ -13,10 +13,15 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import {
+  createPlano as createDemoPlano,
+  fileToDemoUrl,
+  updatePlanoArchivo as updateDemoPlanoArchivo,
+} from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
-  detectPlanoArchivoTipo,
   isImageFile,
+  readImageDimensions,
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import {
@@ -163,8 +168,8 @@ export function GeminiPlanoImporter({
   }
 
   /**
-   * Sube el archivo a Storage y actualiza SOLO archivo_url, archivo_tipo y metadatos
-   * del plano en `public.planos`, sin modificar ni borrar los elementos existentes.
+   * Sube el archivo a Storage (o lo convierte a URL local en modo demo) y actualiza
+   * SOLO archivo_url, archivo_tipo y metadatos del plano sin modificar elementos existentes.
    */
   async function applyArchivoAlPlano(): Promise<string | undefined> {
     if (!archivo || !setAsPlanoImage) {
@@ -172,25 +177,46 @@ export function GeminiPlanoImporter({
     }
 
     const targetPlanoId = planoId || crypto.randomUUID();
-    const supabase = tryCreateBrowserClient();
 
-    if (!supabase || isDemoMode) {
-      const localUrl = URL.createObjectURL(archivo);
-      const nowIso = new Date().toISOString();
-      onPlanoUpdated?.({
+    if (isDemoMode) {
+      const [{ archivoUrl, archivoTipo }, dims] = await Promise.all([
+        fileToDemoUrl(archivo),
+        readImageDimensions(archivo),
+      ]);
+
+      if (planoId) {
+        const updated = updateDemoPlanoArchivo(planoId, {
+          archivo_url: archivoUrl,
+          archivo_tipo: archivoTipo,
+          ancho_px: dims.width,
+          alto_px: dims.height,
+        });
+        if (updated) {
+          onPlanoUpdated?.(updated);
+          return updated.id;
+        }
+      }
+
+      const created = createDemoPlano({
         id: targetPlanoId,
         proyecto_id: proyectoId,
-        nombre: archivo.name.replace(/\.[^.]+$/, "") || "Plano actualizado",
+        nombre: archivo.name.replace(/\.[^.]+$/, "") || `Planta ${defaultPiso}`,
         piso: defaultPiso,
         zona: "General",
-        archivo_url: localUrl,
-        archivo_tipo: detectPlanoArchivoTipo(archivo),
-        ancho_px: null,
-        alto_px: null,
-        created_at: nowIso,
-        updated_at: nowIso,
+        archivo_url: archivoUrl,
+        archivo_tipo: archivoTipo,
+        ancho_px: dims.width,
+        alto_px: dims.height,
       });
-      return targetPlanoId;
+      onPlanoUpdated?.(created);
+      return created.id;
+    }
+
+    const supabase = tryCreateBrowserClient();
+    if (!supabase) {
+      throw new Error(
+        "Supabase no está configurado en las variables de entorno del navegador."
+      );
     }
 
     const { publicUrl, archivoTipo, anchoPx, altoPx } = await uploadPlanoArchivo(

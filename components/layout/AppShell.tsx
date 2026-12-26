@@ -11,7 +11,9 @@ import {
   LogIn,
   LogOut,
   MapPin,
+  RotateCcw,
 } from "lucide-react";
+import { resetDemoData } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 
 interface AppShellProps {
@@ -21,6 +23,7 @@ interface AppShellProps {
   isDemoMode?: boolean;
   title?: string;
   subtitle?: string;
+  onResetDemo?: () => void;
 }
 
 export function AppShell({
@@ -30,6 +33,7 @@ export function AppShell({
   isDemoMode = false,
   title,
   subtitle,
+  onResetDemo,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -64,6 +68,12 @@ export function AppShell({
       await supabase.auth.signOut();
     }
     router.push("/login");
+    router.refresh();
+  }
+
+  function handleResetDemo() {
+    resetDemoData();
+    onResetDemo?.();
     router.refresh();
   }
 
@@ -106,18 +116,17 @@ export function AppShell({
         <div className="p-3 border-t border-slate-800 space-y-2">
           {isDemoMode && (
             <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
-              Modo demo local activo. Conecta Supabase en{" "}
-              <code className="font-mono">.env.local</code> para persistencia real.
+              Sandbox local activo. Tus cambios se guardan solo en este navegador.
             </div>
           )}
 
           <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-800/60">
             <div className="min-w-0">
               <p className="text-xs font-medium text-slate-200 truncate">
-                {userEmail ?? "Supervisor en obra"}
+                {userEmail ?? "Visitante (Demo)"}
               </p>
               <p className="text-[11px] text-slate-400">
-                {userEmail ? "Sesión Supabase" : "Vista previa"}
+                {userEmail ? "Sesión Supabase" : "Almacenamiento local"}
               </p>
             </div>
             {userEmail ? (
@@ -132,7 +141,7 @@ export function AppShell({
             ) : (
               <Link
                 href="/login"
-                title="Iniciar sesión"
+                title="Crear cuenta / Iniciar sesión"
                 className="p-2 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-slate-700 transition-colors"
               >
                 <LogIn className="h-4 w-4" />
@@ -176,6 +185,37 @@ export function AppShell({
 
       {/* Main Content */}
       <div className="flex-1 md:pl-64 flex flex-col min-w-0 pb-20 md:pb-8">
+        {isDemoMode && (
+          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 md:px-6 lg:px-8">
+            <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-950">
+                <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
+                <span>
+                  Modo Demo Interactivo — Tus cambios se guardan solo en este navegador
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  onClick={handleResetDemo}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300 text-amber-900 text-xs font-semibold transition-colors"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                  Reiniciar demo
+                </button>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  Crear cuenta / Iniciar sesión
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
+
         {(title || subtitle) && (
           <div className="hidden md:block bg-white border-b border-slate-200 px-6 lg:px-8 py-4">
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
@@ -189,12 +229,6 @@ export function AppShell({
                   <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>
                 )}
               </div>
-              {isDemoMode && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                  <span className="h-2 w-2 rounded-full bg-amber-500" />
-                  Datos de ejemplo (sin conexión Supabase)
-                </span>
-              )}
             </div>
           </div>
         )}

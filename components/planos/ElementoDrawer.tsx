@@ -23,6 +23,7 @@ import {
   type EstadoElemento,
   type HistorialElemento,
 } from "@/lib/types/levo";
+import { fileToDemoUrl } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 
 interface ElementoDrawerProps {
@@ -144,11 +145,18 @@ function ElementoDrawerContent({
     setFeedback(null);
 
     try {
+      if (isDemoMode) {
+        const { archivoUrl } = await fileToDemoUrl(file);
+        setEvidenciaUrl(archivoUrl);
+        setFeedback("Foto adjuntada en el navegador (Modo Demo)");
+        return;
+      }
+
       const supabase = tryCreateBrowserClient();
-      if (!supabase || isDemoMode) {
-        const localUrl = URL.createObjectURL(file);
-        setEvidenciaUrl(localUrl);
-        setFeedback("Foto adjuntada en vista previa local");
+      if (!supabase) {
+        setFeedback(
+          "Supabase no está configurado para subir evidencias en almacenamiento."
+        );
         return;
       }
 

@@ -2,9 +2,14 @@
 
 import React, { useState } from "react";
 import { FileUp, Layers, Loader2, X } from "lucide-react";
+import {
+  createPlano as createDemoPlano,
+  fileToDemoUrl,
+} from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
   createPlaceholderPlanoUrl,
+  readImageDimensions,
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import type { Plano } from "@/lib/types/levo";
@@ -59,34 +64,48 @@ export function NuevoNivelModal({
     const nombreClean = nombre.trim() || `Planta ${pisoClean}`;
     const zonaClean = zona.trim() || "General";
     const planoId = crypto.randomUUID();
-    const nowIso = new Date().toISOString();
 
     setSubmitting(true);
     try {
-      const supabase = tryCreateBrowserClient();
-      if (!supabase || isDemoMode) {
-        const localPlano: Plano = {
+      if (isDemoMode) {
+        let archivoUrl = createPlaceholderPlanoUrl(pisoClean, nombreClean);
+        let archivoTipo: "pdf" | "imagen" = "imagen";
+        let anchoPx: number | null = 1200;
+        let altoPx: number | null = 760;
+
+        if (archivo) {
+          const [{ archivoUrl: demoUrl, archivoTipo: demoTipo }, dims] =
+            await Promise.all([
+              fileToDemoUrl(archivo),
+              readImageDimensions(archivo),
+            ]);
+          archivoUrl = demoUrl;
+          archivoTipo = demoTipo;
+          anchoPx = dims.width;
+          altoPx = dims.height;
+        }
+
+        const localPlano = createDemoPlano({
           id: planoId,
           proyecto_id: proyectoId,
           nombre: nombreClean,
           piso: pisoClean,
           zona: zonaClean,
-          archivo_url: archivo
-            ? URL.createObjectURL(archivo)
-            : createPlaceholderPlanoUrl(pisoClean, nombreClean),
-          archivo_tipo: archivo
-            ? archivo.type.startsWith("image/") ||
-              /\.(png|jpe?g|webp)$/i.test(archivo.name)
-              ? "imagen"
-              : "pdf"
-            : "imagen",
-          ancho_px: 1200,
-          alto_px: 760,
-          created_at: nowIso,
-          updated_at: nowIso,
-        };
+          archivo_url: archivoUrl,
+          archivo_tipo: archivoTipo,
+          ancho_px: anchoPx,
+          alto_px: altoPx,
+        });
         onCreated(localPlano);
         onClose();
+        return;
+      }
+
+      const supabase = tryCreateBrowserClient();
+      if (!supabase) {
+        setError(
+          "Supabase no está configurado en las variables de entorno del navegador."
+        );
         return;
       }
 

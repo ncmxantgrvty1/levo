@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -18,6 +18,10 @@ import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
 import { MatrizElevacion } from "@/components/gerencia/MatrizElevacion";
 import { NuevaObraModal } from "@/components/gerencia/NuevaObraModal";
+import {
+  DEMO_UPDATED_EVENT,
+  loadDemoState,
+} from "@/lib/demo/demo-store";
 import type { Elemento, EstadoElemento, Proyecto } from "@/lib/types/levo";
 
 interface DashboardClientProps {
@@ -35,6 +39,7 @@ export function DashboardClient({
 }: DashboardClientProps) {
   const router = useRouter();
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
+  const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
   const [selectedProyectoId, setSelectedProyectoId] = useState<string>(
     proyectos[0]?.id ?? "todos"
   );
@@ -43,10 +48,30 @@ export function DashboardClient({
   );
   const [nuevaObraOpen, setNuevaObraOpen] = useState(false);
 
+  useEffect(() => {
+    if (!isDemoMode) return;
+
+    const syncFromDemo = () => {
+      const state = loadDemoState();
+      setProyectosList(state.proyectos);
+      setElementosList(state.elementos);
+      setSelectedProyectoId((prev) => {
+        if (prev === "todos") return prev;
+        return state.proyectos.some((p) => p.id === prev)
+          ? prev
+          : state.proyectos[0]?.id ?? "todos";
+      });
+    };
+
+    syncFromDemo();
+    window.addEventListener(DEMO_UPDATED_EVENT, syncFromDemo);
+    return () => window.removeEventListener(DEMO_UPDATED_EVENT, syncFromDemo);
+  }, [isDemoMode]);
+
   const elementosProyecto = useMemo(() => {
-    if (selectedProyectoId === "todos") return elementos;
-    return elementos.filter((e) => e.proyecto_id === selectedProyectoId);
-  }, [elementos, selectedProyectoId]);
+    if (selectedProyectoId === "todos") return elementosList;
+    return elementosList.filter((e) => e.proyecto_id === selectedProyectoId);
+  }, [elementosList, selectedProyectoId]);
 
   const elementosFiltrados = useMemo(() => {
     if (estadoFiltro === "todos") return elementosProyecto;
@@ -235,6 +260,7 @@ export function DashboardClient({
 
       <NuevaObraModal
         isOpen={nuevaObraOpen}
+        isDemoMode={isDemoMode}
         onClose={() => setNuevaObraOpen(false)}
         onCreated={handleObraCreada}
       />

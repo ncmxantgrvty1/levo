@@ -22,9 +22,19 @@ import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
 import { NuevoNivelModal } from "@/components/planos/NuevoNivelModal";
 import { PlanoViewer } from "@/components/planos/PlanoViewer";
+import {
+  DEMO_UPDATED_EVENT,
+  createElemento as createDemoElemento,
+  deleteElemento as deleteDemoElemento,
+  fileToDemoUrl,
+  getDemoObraDetail,
+  updateElementoEstado as updateDemoElementoEstado,
+  updateElementoUbicacion as updateDemoElementoUbicacion,
+  updatePlanoArchivo as updateDemoPlanoArchivo,
+} from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
-  detectPlanoArchivoTipo,
+  readImageDimensions,
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import {
@@ -43,6 +53,7 @@ import {
 } from "@/lib/types/levo";
 
 interface ObraDetalleClientProps {
+  requestedProyectoId?: string;
   proyecto: Proyecto;
   planos: Plano[];
   initialElementos: Elemento[];
@@ -53,6 +64,7 @@ interface ObraDetalleClientProps {
 }
 
 export function ObraDetalleClient({
+  requestedProyectoId,
   proyecto,
   planos,
   initialElementos,
@@ -65,6 +77,7 @@ export function ObraDetalleClient({
   const replaceFileInputRef = useRef<HTMLInputElement | null>(null);
   const viewerSectionRef = useRef<HTMLDivElement | null>(null);
 
+  const [proyectoActivo, setProyectoActivo] = useState<Proyecto>(proyecto);
   const [planosList, setPlanosList] = useState<Plano[]>(() =>
     sortPlanosPorPiso(planos)
   );
@@ -132,6 +145,30 @@ export function ObraDetalleClient({
     [planosOrdenados, activePlanoId]
   );
 
+  // Sincronización con el sandbox local en modo demo
+  useEffect(() => {
+    if (!isDemoMode) return;
+    const targetId = requestedProyectoId ?? proyecto.id;
+
+    const syncFromDemo = () => {
+      const demoData = getDemoObraDetail(targetId);
+      if (demoData.proyecto) {
+        setProyectoActivo(demoData.proyecto);
+      }
+      setPlanosList(demoData.planos);
+      setElementos(demoData.elementos);
+      setHistorial(demoData.historial);
+      setActivePlanoId((prev) => {
+        if (demoData.planos.some((pl) => pl.id === prev)) return prev;
+        return demoData.planos[0]?.id ?? "";
+      });
+    };
+
+    syncFromDemo();
+    window.addEventListener(DEMO_UPDATED_EVENT, syncFromDemo);
+    return () => window.removeEventListener(DEMO_UPDATED_EVENT, syncFromDemo);
+  }, [isDemoMode, requestedProyectoId, proyecto.id]);
+
   // Suscripción Realtime a cambios de elementos en Supabase
   useEffect(() => {
     if (isDemoMode) return;
@@ -139,14 +176,14 @@ export function ObraDetalleClient({
     if (!supabase) return;
 
     const channel = supabase
-      .channel(`elementos-obra-${proyecto.id}`)
+      .channel(`elementos-obra-${proyectoActivo.id}`)
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
           table: "elementos",
-          filter: `proyecto_id=eq.${proyecto.id}`,
+          filter: `proyecto_id=eq.${proyectoActivo.id}`,
         },
         (payload) => {
           if (payload.eventType === "INSERT") {
@@ -172,7 +209,7 @@ export function ObraDetalleClient({
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [isDemoMode, proyecto.id]);
+  }, [isDemoMode, proyectoActivo.id]);
 
   // Elementos pertenecientes al nivel activo (no oculta niveles con 0 elementos)
   const elementosDelNivel = useMemo(() => {
@@ -226,6 +263,17 @@ export function ObraDetalleClient({
     const current = elementos.find((e) => e.id === elementoId);
     if (!current) return;
 
+    if (isDemoMode) {
+      const result = updateDemoElementoEstado(elementoId, patch, registro);
+      if (result) {
+        setElementos((prev) =>
+          prev.map((el) => (el.id === elementoId ? result.elemento : el))
+        );
+        setHistorial((prev) => [result.historial, ...prev]);
+      }
+      return;
+    }
+
     const nowIso = new Date().toISOString();
     const updated: Elemento = {
       ...current,
@@ -250,35 +298,33 @@ export function ObraDetalleClient({
     };
     setHistorial((prev) => [newHist, ...prev]);
 
-    if (!isDemoMode) {
-      const supabase = tryCreateBrowserClient();
-      if (supabase) {
-        const { error: updateErr } = await supabase
-          .from("elementos")
-          .update(patch)
-          .eq("id", elementoId);
+    const supabase = tryCreateBrowserClient();
+    if (supabase) {
+      const { error: updateErr } = await supabase
+        .from("elementos")
+        .update(patch)
+        .eq("id", elementoId);
 
-        if (updateErr) {
-          setStatusBanner({
-            type: "error",
-            text: `Error al actualizar ${current.codigo}: ${updateErr.message}`,
-          });
-          setElementos((prev) =>
-            prev.map((el) => (el.id === elementoId ? current : el))
-          );
-          return;
-        }
-
-        await supabase.from("historial_elementos").insert({
-          elemento_id: elementoId,
-          estado_anterior: current.estado,
-          estado_nuevo: updated.estado,
-          comentario: newHist.comentario,
-          motivo_retraso: newHist.motivo_retraso,
-          evidencia_url: newHist.evidencia_url,
-          usuario_email: userEmail,
+      if (updateErr) {
+        setStatusBanner({
+          type: "error",
+          text: `Error al actualizar ${current.codigo}: ${updateErr.message}`,
         });
+        setElementos((prev) =>
+          prev.map((el) => (el.id === elementoId ? current : el))
+        );
+        return;
       }
+
+      await supabase.from("historial_elementos").insert({
+        elemento_id: elementoId,
+        estado_anterior: current.estado,
+        estado_nuevo: updated.estado,
+        comentario: newHist.comentario,
+        motivo_retraso: newHist.motivo_retraso,
+        evidencia_url: newHist.evidencia_url,
+        usuario_email: userEmail,
+      });
     }
   }
 
@@ -301,7 +347,7 @@ export function ObraDetalleClient({
 
     const nuevoElemento: Elemento = {
       id: tempId,
-      proyecto_id: proyecto.id,
+      proyecto_id: proyectoActivo.id,
       plano_id: activePlano?.id ?? null,
       codigo: codigoClean,
       tipo: newTipo,
@@ -324,23 +370,30 @@ export function ObraDetalleClient({
     };
 
     if (isDemoMode) {
-      setElementos((prev) => [...prev, nuevoElemento]);
-      setHistorial((prev) => [
+      const { elemento: created, historial: createdHist } = createDemoElemento(
         {
-          id: `hist-${Date.now()}`,
-          elemento_id: nuevoElemento.id,
-          estado_anterior: null,
-          estado_nuevo: "pendiente",
-          comentario: "Elemento creado en plano",
-          motivo_retraso: null,
-          evidencia_url: null,
-          usuario_email: userEmail ?? "supervisor@levo.pe",
-          created_at: nowIso,
+          id: tempId,
+          proyecto_id: proyectoActivo.id,
+          plano_id: activePlano?.id ?? null,
+          codigo: codigoClean,
+          tipo: newTipo,
+          piso: activePlano?.piso ?? "Piso 01",
+          zona: newZona.trim() || "General",
+          dimensiones: newDimensiones.trim() || "Por definir",
+          pos_x: pendingCoords.posX,
+          pos_y: pendingCoords.posY,
+          responsable: newResponsable.trim() || null,
         },
-        ...prev,
-      ]);
+        "Elemento creado y ubicado en plano (Modo Demo)"
+      );
+      setElementos((prev) => [...prev, created]);
+      setHistorial((prev) => [createdHist, ...prev]);
       setPendingCoords(null);
-      setSelectedElementoId(nuevoElemento.id);
+      setSelectedElementoId(created.id);
+      setStatusBanner({
+        type: "success",
+        text: `Elemento ${created.codigo} guardado en este navegador.`,
+      });
       return;
     }
 
@@ -431,7 +484,7 @@ export function ObraDetalleClient({
           typeof crypto !== "undefined" && "randomUUID" in crypto
             ? crypto.randomUUID()
             : `gem-${Date.now()}-${idx}`,
-        proyecto_id: proyecto.id,
+        proyecto_id: proyectoActivo.id,
         plano_id: targetPlanoId,
         codigo: s.codigo.trim().toUpperCase(),
         tipo: normalizeTipoElemento(s.tipo),
@@ -455,10 +508,36 @@ export function ObraDetalleClient({
     });
 
     if (isDemoMode) {
-      setElementos((prev) => [...prev, ...nuevos]);
+      const createdElementos: Elemento[] = [];
+      const createdHist: HistorialElemento[] = [];
+      for (const item of nuevos) {
+        const res = createDemoElemento(
+          {
+            id: item.id,
+            proyecto_id: item.proyecto_id,
+            plano_id: item.plano_id,
+            codigo: item.codigo,
+            tipo: item.tipo,
+            piso: item.piso,
+            zona: item.zona,
+            dimensiones: item.dimensiones,
+            especificacion: item.especificacion,
+            estado: item.estado,
+            pos_x: item.pos_x,
+            pos_y: item.pos_y,
+            responsable: item.responsable,
+            observaciones: item.observaciones,
+          },
+          "Elemento guardado desde cuadro de vanos (Modo Demo)"
+        );
+        createdElementos.push(res.elemento);
+        createdHist.push(res.historial);
+      }
+      setElementos((prev) => [...prev, ...createdElementos]);
+      setHistorial((prev) => [...createdHist, ...prev]);
       setStatusBanner({
         type: "success",
-        text: `${nuevos.length} elementos agregados en vista demo.`,
+        text: `${createdElementos.length} elementos guardados localmente en este navegador.`,
       });
       return;
     }
@@ -567,21 +646,36 @@ export function ObraDetalleClient({
     setStatusBanner(null);
 
     try {
-      const supabase = tryCreateBrowserClient();
-      if (!supabase || isDemoMode) {
-        const localUrl = URL.createObjectURL(file);
-        handlePlanoUpdated({
-          ...activePlano,
-          archivo_url: localUrl,
-          archivo_tipo: detectPlanoArchivoTipo(file),
-          updated_at: new Date().toISOString(),
+      if (isDemoMode) {
+        const [{ archivoUrl, archivoTipo }, dims] = await Promise.all([
+          fileToDemoUrl(file),
+          readImageDimensions(file),
+        ]);
+        const updatedDemoPlano = updateDemoPlanoArchivo(activePlano.id, {
+          archivo_url: archivoUrl,
+          archivo_tipo: archivoTipo,
+          ancho_px: dims.width,
+          alto_px: dims.height,
         });
+        handlePlanoUpdated(
+          updatedDemoPlano ?? {
+            ...activePlano,
+            archivo_url: archivoUrl,
+            archivo_tipo: archivoTipo,
+            ancho_px: dims.width,
+            alto_px: dims.height,
+            updated_at: new Date().toISOString(),
+          }
+        );
         return;
       }
 
+      const supabase = tryCreateBrowserClient();
+      if (!supabase) return;
+
       const { publicUrl, archivoTipo, anchoPx, altoPx } =
         await uploadPlanoArchivo(supabase, {
-          proyectoId: proyecto.id,
+          proyectoId: proyectoActivo.id,
           planoId: activePlano.id,
           file,
         });
@@ -667,6 +761,7 @@ export function ObraDetalleClient({
     );
 
     if (isDemoMode) {
+      updateDemoElementoUbicacion(elementoId, posX, posY);
       setStatusBanner({
         type: "success",
         text: `Ubicación de ${current.codigo} actualizada a X: ${posX}%, Y: ${posY}%.`,
@@ -710,7 +805,9 @@ export function ObraDetalleClient({
     setStatusBanner(null);
 
     try {
-      if (!isDemoMode) {
+      if (isDemoMode) {
+        deleteDemoElemento(target.id);
+      } else {
         const supabase = tryCreateBrowserClient();
         if (supabase) {
           // Limpiar dependencias en historial_elementos de forma explícita
@@ -760,11 +857,11 @@ export function ObraDetalleClient({
 
   return (
     <AppShell
-      activeProyectoId={proyecto.id}
+      activeProyectoId={proyectoActivo.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
-      title={proyecto.nombre}
-      subtitle={`${proyecto.codigo} · ${proyecto.ubicacion}`}
+      title={proyectoActivo.nombre}
+      subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
     >
       <div className="space-y-4">
         {/* Cabecera móvil / acciones */}
@@ -1253,7 +1350,7 @@ export function ObraDetalleClient({
       {/* Modal para agregar nuevo nivel/piso */}
       <NuevoNivelModal
         isOpen={nuevoNivelOpen}
-        proyectoId={proyecto.id}
+        proyectoId={proyectoActivo.id}
         isDemoMode={isDemoMode}
         existingCount={planosList.length}
         onClose={() => setNuevoNivelOpen(false)}
@@ -1264,7 +1361,7 @@ export function ObraDetalleClient({
       <GeminiPlanoImporter
         key={activePlano?.id ?? "no-plano"}
         isOpen={geminiOpen}
-        proyectoId={proyecto.id}
+        proyectoId={proyectoActivo.id}
         planoId={activePlano?.id ?? null}
         defaultPiso={activePlano?.piso ?? "Piso 01"}
         isDemoMode={isDemoMode}

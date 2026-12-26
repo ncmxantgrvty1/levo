@@ -2,15 +2,22 @@
 
 import React, { useState } from "react";
 import { Building2, FileUp, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
+import {
+  createPlano as createDemoPlano,
+  createProyecto as createDemoProyecto,
+  fileToDemoUrl,
+} from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
   createPlaceholderPlanoUrl,
+  readImageDimensions,
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import type { EstadoProyecto, Proyecto, TipoArchivoPlano } from "@/lib/types/levo";
 
 interface NuevaObraModalProps {
   isOpen: boolean;
+  isDemoMode: boolean;
   onClose: () => void;
   onCreated: (proyecto: Proyecto) => void;
 }
@@ -49,6 +56,7 @@ function createEmptyNivel(index: number): NivelInicialDraft {
 
 export function NuevaObraModal({
   isOpen,
+  isDemoMode,
   onClose,
   onCreated,
 }: NuevaObraModalProps) {
@@ -108,6 +116,68 @@ export function NuevaObraModal({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+
+    if (isDemoMode) {
+      setSubmitting(true);
+      try {
+        const nuevoProyecto = createDemoProyecto({
+          codigo,
+          nombre,
+          ubicacion,
+          cliente,
+          estado,
+          fecha_inicio: fechaInicio || null,
+          fecha_entrega_estimada: fechaEntrega || null,
+        });
+
+        const nivelesValidos = niveles.filter((n) => n.piso.trim() !== "");
+        for (const nivel of nivelesValidos) {
+          const pisoClean = nivel.piso.trim();
+          const nombreClean = nivel.nombre.trim() || `Planta ${pisoClean}`;
+          const zonaClean = nivel.zona.trim() || "General";
+
+          if (nivel.archivo) {
+            const [{ archivoUrl, archivoTipo }, dims] = await Promise.all([
+              fileToDemoUrl(nivel.archivo),
+              readImageDimensions(nivel.archivo),
+            ]);
+            createDemoPlano({
+              proyecto_id: nuevoProyecto.id,
+              nombre: nombreClean,
+              piso: pisoClean,
+              zona: zonaClean,
+              archivo_url: archivoUrl,
+              archivo_tipo: archivoTipo,
+              ancho_px: dims.width,
+              alto_px: dims.height,
+            });
+          } else {
+            createDemoPlano({
+              proyecto_id: nuevoProyecto.id,
+              nombre: nombreClean,
+              piso: pisoClean,
+              zona: zonaClean,
+              archivo_url: createPlaceholderPlanoUrl(pisoClean, nombreClean),
+              archivo_tipo: "imagen",
+              ancho_px: 1200,
+              alto_px: 760,
+            });
+          }
+        }
+
+        resetForm();
+        onCreated(nuevoProyecto);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : "Error al crear la obra en modo demo."
+        );
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
 
     const supabase = tryCreateBrowserClient();
     if (!supabase) {
