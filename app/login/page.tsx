@@ -6,31 +6,34 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Building2,
+  KeyRound,
   Layers,
   Loader2,
   Lock,
   Mail,
+  ShieldCheck,
 } from "lucide-react";
 import {
   isSupabaseConfigured,
   tryCreateBrowserClient,
 } from "@/lib/supabase/client";
 
+const SOLICITAR_ACCESO_MAILTO =
+  "mailto:soporte@levo.pe?subject=Solicitud%20de%20acceso%20a%20levo&body=Hola%2C%20solicito%20acceso%20por%20invitaci%C3%B3n%20a%20levo%20para%20nuestra%20obra.%0A%0ANombre%3A%20%0AEmpresa%20%2F%20Obra%3A%20%0ACorreo%20corporativo%3A%20";
+
 export default function LoginPage() {
   const router = useRouter();
   const supabaseReady = isSupabaseConfigured();
 
-  const [mode, setMode] = useState<"login" | "signup">("login");
+  const [tab, setTab] = useState<"login" | "acceso">("login");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    setNotice(null);
 
     const supabase = tryCreateBrowserClient();
     if (!supabase) {
@@ -42,31 +45,16 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
-      if (mode === "login") {
-        const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
-          password,
-        });
-        if (signInError) {
-          setError(signInError.message);
-          return;
-        }
-        router.push("/dashboard");
-        router.refresh();
-      } else {
-        const { error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
-          password,
-        });
-        if (signUpError) {
-          setError(signUpError.message);
-          return;
-        }
-        setNotice(
-          "Cuenta creada. Revisa tu correo para confirmar o inicia sesión si la confirmación está desactivada."
-        );
-        setMode("login");
+      const { error: signInError } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+      if (signInError) {
+        setError(signInError.message);
+        return;
       }
+      router.push("/dashboard");
+      router.refresh();
     } finally {
       setLoading(false);
     }
@@ -90,11 +78,11 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => {
-                setMode("login");
+                setTab("login");
                 setError(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                mode === "login"
+                tab === "login"
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
@@ -104,16 +92,16 @@ export default function LoginPage() {
             <button
               type="button"
               onClick={() => {
-                setMode("signup");
+                setTab("acceso");
                 setError(null);
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
-                mode === "signup"
+                tab === "acceso"
                   ? "bg-white text-slate-900 shadow-2xs"
                   : "text-slate-500 hover:text-slate-800"
               }`}
             >
-              Crear cuenta
+              Solicitar acceso
             </button>
           </div>
 
@@ -126,72 +114,98 @@ export default function LoginPage() {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Correo corporativo
-              </label>
-              <div className="relative">
-                <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="residente@empresa.pe"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
+          {tab === "login" ? (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Correo corporativo
+                </label>
+                <div className="relative">
+                  <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder="residente@empresa.pe"
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Contraseña
-              </label>
-              <div className="relative">
-                <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
-                />
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                  Contraseña
+                </label>
+                <div className="relative">
+                  <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                </div>
               </div>
-            </div>
 
-            {error && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
-                {error}
-              </div>
-            )}
-
-            {notice && (
-              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
-                {notice}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
-            >
-              {loading ? (
-                <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  Procesando...
-                </>
-              ) : (
-                <>
-                  {mode === "login" ? "Entrar a levo" : "Registrar usuario"}
-                  <ArrowRight className="h-4 w-4" />
-                </>
+              {error && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                  {error}
+                </div>
               )}
-            </button>
-          </form>
+
+              <button
+                type="submit"
+                disabled={loading}
+                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Verificando...
+                  </>
+                ) : (
+                  <>
+                    Entrar a levo
+                    <ArrowRight className="h-4 w-4" />
+                  </>
+                )}
+              </button>
+            </form>
+          ) : (
+            <div className="space-y-4">
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
+                <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
+                  <ShieldCheck className="h-4 w-4 text-sky-600 shrink-0" />
+                  <span>Acceso exclusivo bajo invitación</span>
+                </div>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  El registro público está deshabilitado para proteger los planos
+                  y registros reales de obra. Solicita el alta de tu cuenta al
+                  administrador de proyecto o coordinación técnica.
+                </p>
+              </div>
+
+              <a
+                href={SOLICITAR_ACCESO_MAILTO}
+                className="w-full h-11 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <KeyRound className="h-4 w-4" />
+                Solicitar acceso por correo
+              </a>
+
+              <button
+                type="button"
+                onClick={() => setTab("login")}
+                className="w-full h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+              >
+                Ya tengo cuenta · Iniciar sesión
+              </button>
+            </div>
+          )}
 
           <div className="pt-3 border-t border-slate-200">
             <Link

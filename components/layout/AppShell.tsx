@@ -1,17 +1,21 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Building2,
   ClipboardList,
+  KeyRound,
   Layers,
   LayoutDashboard,
   LogIn,
   LogOut,
+  Mail,
   MapPin,
   RotateCcw,
+  ShieldCheck,
+  X,
 } from "lucide-react";
 import { resetDemoData } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
@@ -37,6 +41,7 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const [accesoModalOpen, setAccesoModalOpen] = useState(false);
 
   const navItems = [
     {
@@ -141,7 +146,7 @@ export function AppShell({
             ) : (
               <Link
                 href="/login"
-                title="Crear cuenta / Iniciar sesión"
+                title="Iniciar sesión"
                 className="p-2 rounded-lg text-sky-400 hover:text-sky-300 hover:bg-slate-700 transition-colors"
               >
                 <LogIn className="h-4 w-4" />
@@ -204,12 +209,20 @@ export function AppShell({
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reiniciar demo
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setAccesoModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-slate-800 text-xs font-semibold transition-colors"
+                >
+                  <KeyRound className="h-3.5 w-3.5 text-sky-600" />
+                  Solicitar acceso
+                </button>
                 <Link
                   href="/login"
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
                 >
                   <LogIn className="h-3.5 w-3.5" />
-                  Crear cuenta / Iniciar sesión
+                  Iniciar sesión
                 </Link>
               </div>
             </div>
@@ -259,6 +272,67 @@ export function AppShell({
           );
         })}
       </nav>
+      {/* Modal de acceso bajo invitación */}
+      {accesoModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]"
+          onClick={() => setAccesoModalOpen(false)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shrink-0">
+                  <ShieldCheck className="h-5 w-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    Acceso bajo invitación
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Uso con base de datos real en Supabase
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAccesoModalOpen(false)}
+                aria-label="Cerrar"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <p className="text-xs text-slate-600 leading-relaxed">
+              Las cuentas para obras reales de <strong>levo</strong> se habilitan
+              únicamente bajo invitación desde administración. Puedes seguir
+              probando todas las funciones en el Modo Demo local o solicitar tu
+              credencial al equipo técnico.
+            </p>
+
+            <div className="flex flex-col sm:flex-row gap-2 pt-1">
+              <a
+                href="mailto:soporte@levo.pe?subject=Solicitud%20de%20acceso%20a%20levo"
+                className="flex-1 h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <Mail className="h-4 w-4" />
+                Solicitar por correo
+              </a>
+              <Link
+                href="/login"
+                onClick={() => setAccesoModalOpen(false)}
+                className="flex-1 h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+              >
+                <LogIn className="h-4 w-4" />
+                Ir a Iniciar sesión
+              </Link>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
