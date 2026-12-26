@@ -9,6 +9,7 @@ interface ElementoSugerido {
   tipo: string;
   piso: string;
   zona: string;
+  departamento?: string | null;
   ancho_mm?: number | null;
   alto_mm?: number | null;
   descripcion?: string;
@@ -162,8 +163,8 @@ export async function POST(req: NextRequest) {
       "Analiza el plano y/o el texto del cuadro de vanos proporcionado.",
       "Extrae todos los elementos (ventanas, mamparas, puertas, muros cortina, etc.) que identifiques.",
       "Responde ÚNICAMENTE con un objeto JSON válido (sin markdown, sin explicaciones adicionales) con esta estructura exacta:",
-      '{"elementos":[{"codigo":"V-402","tipo":"Ventana Proyectante","piso":"Piso 04","zona":"Fachada Norte","ancho_mm":2400,"alto_mm":1500,"descripcion":"Serie 42 DVH"}]}',
-      "Si algún dato numérico no aparece, coloca null. Si no encuentras elementos, responde {\"elementos\":[]}.",
+      '{"elementos":[{"codigo":"V-402","tipo":"Ventana Proyectante","piso":"Piso 04","zona":"Fachada Norte","departamento":"Dpto. 401","ancho_mm":2400,"alto_mm":1500,"descripcion":"Serie 42 DVH"}]}',
+      "Si el departamento o ambiente (ej. Dpto. 201, Áreas Comunes, Fachada) no aparece, coloca null. Si algún dato numérico no aparece, coloca null. Si no encuentras elementos, responde {\"elementos\":[]}.",
       cuadroTexto
         ? `Cuadro de vanos estructurado (JSON):\n${cuadroTexto}`
         : "",

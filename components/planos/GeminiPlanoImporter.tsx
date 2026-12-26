@@ -38,6 +38,8 @@ interface GeminiPlanoImporterProps {
   proyectoId: string;
   planoId?: string | null;
   defaultPiso?: string;
+  defaultDepartamento?: string;
+  departamentosDisponibles?: string[];
   isDemoMode?: boolean;
   onClose: () => void;
   onImportElementos: (
@@ -47,13 +49,18 @@ interface GeminiPlanoImporterProps {
   onPlanoUpdated?: (plano: Plano) => void;
 }
 
-function createEmptyRow(defaultPiso: string, index: number): CuadroVanoRow {
+function createEmptyRow(
+  defaultPiso: string,
+  defaultDepartamento: string,
+  index: number
+): CuadroVanoRow {
   return {
     id: `row-${Date.now()}-${index}-${Math.random().toString(36).slice(2, 6)}`,
     codigo: "",
     tipo: "ventana",
     piso: defaultPiso,
     zona: "General",
+    departamento: defaultDepartamento,
     ancho: "",
     alto: "",
     notas: "",
@@ -84,6 +91,7 @@ function toGeminiElemento(row: CuadroVanoRow): GeminiElementoSugerido {
     tipo: row.tipo,
     piso: row.piso.trim() || "Piso 01",
     zona: row.zona.trim() || "General",
+    departamento: row.departamento.trim() || null,
     dimensiones: formatDimensiones(row.ancho, row.alto),
     ancho_mm: Number.isFinite(anchoNum) ? anchoNum : null,
     alto_mm: Number.isFinite(altoNum) ? altoNum : null,
@@ -96,6 +104,8 @@ export function GeminiPlanoImporter({
   proyectoId,
   planoId = null,
   defaultPiso = "Piso 01",
+  defaultDepartamento = "",
+  departamentosDisponibles = [],
   isDemoMode = false,
   onClose,
   onImportElementos,
@@ -109,6 +119,7 @@ export function GeminiPlanoImporter({
       tipo: "ventana",
       piso: defaultPiso,
       zona: "Fachada Norte",
+      departamento: defaultDepartamento || "Dpto. 101",
       ancho: "2400",
       alto: "1500",
       notas: "Serie 42 Proyectante DVH",
@@ -135,7 +146,7 @@ export function GeminiPlanoImporter({
   }
 
   function handleAddRow() {
-    const newRow = createEmptyRow(defaultPiso, rows.length);
+    const newRow = createEmptyRow(defaultPiso, defaultDepartamento, rows.length);
     setRows((prev) => [...prev, newRow]);
     setSelectedIds((prev) => new Set(prev).add(newRow.id));
   }
@@ -316,6 +327,7 @@ export function GeminiPlanoImporter({
               tipo: r.tipo,
               piso: r.piso.trim() || defaultPiso,
               zona: r.zona.trim() || "General",
+              departamento: r.departamento.trim() || null,
               ancho_mm: r.ancho.trim() || null,
               alto_mm: r.alto.trim() || null,
               notas: r.notas.trim() || null,
@@ -357,6 +369,9 @@ export function GeminiPlanoImporter({
           tipo: normalizeTipoElemento(el.tipo),
           piso: String(el.piso ?? defaultPiso).trim() || defaultPiso,
           zona: String(el.zona ?? "General").trim() || "General",
+          departamento: String(
+            el.departamento ?? defaultDepartamento ?? ""
+          ).trim(),
           ancho:
             el.ancho_mm !== undefined && el.ancho_mm !== null
               ? String(el.ancho_mm)
@@ -434,25 +449,25 @@ export function GeminiPlanoImporter({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/50 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/60 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-4xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+        className="w-full max-w-5xl max-h-[92vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+        <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600">
+            <div className="h-9 w-9 rounded-xl bg-sky-50 dark:bg-sky-950 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-sky-600 dark:text-sky-400">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-base font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
                 Cuadro de vanos e importación Gemini AI
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-slate-500 dark:text-slate-400">
                 Adjunta un plano, extrae con Gemini o edita directamente la tabla
-                de vanos sin alterar pines existentes.
+                de vanos por departamento sin alterar pines existentes.
               </p>
             </div>
           </div>
@@ -461,7 +476,7 @@ export function GeminiPlanoImporter({
             type="button"
             onClick={onClose}
             aria-label="Cerrar modal"
-            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-5 w-5" />
           </button>
@@ -470,13 +485,13 @@ export function GeminiPlanoImporter({
         <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
           {/* Archivo del plano + opción establecer como fondo */}
           <div className="space-y-2.5">
-            <label className="block text-xs font-semibold text-slate-700">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
               Archivo de plano o cuadro de vanos (PDF, PNG, JPG, WEBP) — opcional
             </label>
-            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 cursor-pointer">
+            <label className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer">
               <div className="flex items-center gap-2.5 min-w-0">
-                <FileUp className="h-4 w-4 text-sky-600 shrink-0" />
-                <span className="text-xs text-slate-700 truncate">
+                <FileUp className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                <span className="text-xs text-slate-700 dark:text-slate-200 truncate">
                   {archivo
                     ? `${archivo.name} (${Math.round(archivo.size / 1024)} KB)`
                     : "Seleccionar archivo PDF o imagen de plano..."}
@@ -489,7 +504,7 @@ export function GeminiPlanoImporter({
                     e.preventDefault();
                     handleSelectArchivo(null);
                   }}
-                  className="text-xs font-semibold text-rose-600 hover:underline shrink-0"
+                  className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline shrink-0"
                 >
                   Quitar
                 </button>
@@ -505,7 +520,7 @@ export function GeminiPlanoImporter({
             </label>
 
             {archivo && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 bg-slate-50">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
                 <label className="flex items-center gap-2.5 cursor-pointer select-none">
                   <input
                     type="checkbox"
@@ -513,8 +528,8 @@ export function GeminiPlanoImporter({
                     onChange={(e) => setSetAsPlanoImage(e.target.checked)}
                     className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
                   />
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800">
-                    <ImageIcon className="h-3.5 w-3.5 text-sky-600" />
+                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 dark:text-slate-200">
+                    <ImageIcon className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                     Establecer este archivo como imagen del plano
                   </span>
                 </label>
@@ -524,7 +539,7 @@ export function GeminiPlanoImporter({
                     type="button"
                     disabled={savingBackgroundOnly || loading || importing}
                     onClick={handleSaveBackgroundOnly}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
                   >
                     {savingBackgroundOnly && (
                       <Loader2 className="h-3 w-3 animate-spin" />
@@ -540,10 +555,10 @@ export function GeminiPlanoImporter({
           <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
                   Cuadro de vanos (tabla editable)
                 </h4>
-                <p className="text-[11px] text-slate-500">
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
                   Edita directamente las filas o analízalas junto con el plano
                   usando Gemini AI.
                 </p>
@@ -552,9 +567,9 @@ export function GeminiPlanoImporter({
                 <button
                   type="button"
                   onClick={handleAddRow}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700"
+                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
                 >
-                  <Plus className="h-3.5 w-3.5 text-sky-600" />
+                  <Plus className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                   Agregar fila
                 </button>
                 <button
@@ -573,14 +588,21 @@ export function GeminiPlanoImporter({
               </div>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-x-auto">
-              <table className="w-full min-w-[740px] border-collapse text-xs">
+            <datalist id="cuadro-vanos-departamentos">
+              {departamentosDisponibles.map((dep) => (
+                <option key={dep} value={dep} />
+              ))}
+            </datalist>
+
+            <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-x-auto">
+              <table className="w-full min-w-[860px] border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold text-slate-600 text-left">
+                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 text-left">
                     <th className="p-2 w-9 text-center">Inc.</th>
                     <th className="p-2 w-24">Código *</th>
                     <th className="p-2 w-32">Tipo</th>
                     <th className="p-2 w-24">Piso</th>
+                    <th className="p-2 w-32">Departamento</th>
                     <th className="p-2 w-28">Zona</th>
                     <th className="p-2 w-20">Ancho (mm)</th>
                     <th className="p-2 w-20">Alto (mm)</th>
@@ -588,11 +610,11 @@ export function GeminiPlanoImporter({
                     <th className="p-2 w-10 text-center">Eli.</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                   {rows.length === 0 ? (
                     <tr>
                       <td
-                        colSpan={9}
+                        colSpan={10}
                         className="p-6 text-center text-slate-400"
                       >
                         Sin filas en el cuadro. Usa &ldquo;+ Agregar fila&rdquo; o
@@ -606,7 +628,9 @@ export function GeminiPlanoImporter({
                         <tr
                           key={row.id}
                           className={
-                            checked ? "bg-white" : "bg-slate-50/70 opacity-65"
+                            checked
+                              ? "bg-white dark:bg-slate-900"
+                              : "bg-slate-50/70 dark:bg-slate-900/40 opacity-65"
                           }
                         >
                           <td className="p-1.5 text-center">
@@ -614,7 +638,7 @@ export function GeminiPlanoImporter({
                               type="button"
                               onClick={() => toggleRowSelection(row.id)}
                               aria-label="Incluir fila"
-                              className="p-1 text-sky-600 hover:bg-sky-50 rounded"
+                              className="p-1 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950 rounded"
                             >
                               {checked ? (
                                 <CheckSquare className="h-4 w-4" />
@@ -633,7 +657,7 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="V-101"
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-semibold text-slate-900"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-semibold text-slate-900 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5">
@@ -644,7 +668,7 @@ export function GeminiPlanoImporter({
                                   tipo: e.target.value as TipoElemento,
                                 })
                               }
-                              className="w-full h-8 px-1.5 rounded-lg border border-slate-200 bg-white text-slate-800"
+                              className="w-full h-8 px-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                             >
                               <option value="ventana">Ventana</option>
                               <option value="mampara">Mampara</option>
@@ -662,7 +686,21 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="Piso 01"
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
+                            />
+                          </td>
+                          <td className="p-1.5">
+                            <input
+                              type="text"
+                              list="cuadro-vanos-departamentos"
+                              value={row.departamento}
+                              onChange={(e) =>
+                                handleUpdateRow(row.id, {
+                                  departamento: e.target.value,
+                                })
+                              }
+                              placeholder="Dpto. 201"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5">
@@ -675,7 +713,7 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="Norte"
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5">
@@ -689,7 +727,7 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="2400"
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-slate-800"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-800 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5">
@@ -703,7 +741,7 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="1500"
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 font-mono text-slate-800"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 font-mono text-slate-800 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5">
@@ -716,7 +754,7 @@ export function GeminiPlanoImporter({
                                 })
                               }
                               placeholder="Serie, cristal, observaciones..."
-                              className="w-full h-8 px-2 rounded-lg border border-slate-200 text-slate-800"
+                              className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-800 dark:text-slate-100"
                             />
                           </td>
                           <td className="p-1.5 text-center">
@@ -724,7 +762,7 @@ export function GeminiPlanoImporter({
                               type="button"
                               onClick={() => handleRemoveRow(row.id)}
                               title="Eliminar fila"
-                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50"
+                              className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                             </button>
@@ -740,7 +778,7 @@ export function GeminiPlanoImporter({
 
           {/* Campo opcional de notas generales aparte de la tabla */}
           <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
               Notas generales del plano (opcional)
             </label>
             <textarea
@@ -748,25 +786,25 @@ export function GeminiPlanoImporter({
               value={notasGenerales}
               onChange={(e) => setNotasGenerales(e.target.value)}
               placeholder="Ej. Aluminio anodizado negro mate, cristal DVH 6+12+6 en fachadas exteriores..."
-              className="w-full p-2.5 rounded-xl border border-slate-200 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-sky-500"
+              className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-800 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
             />
           </div>
 
           {aiStatus && (
-            <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-sky-900 text-xs font-medium">
+            <div className="p-3 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-900 dark:text-sky-200 text-xs font-medium">
               {aiStatus}
             </div>
           )}
 
           {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
               {error}
             </div>
           )}
         </div>
 
-        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs text-slate-500">
+        <div className="px-5 py-3.5 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
             {filasSeleccionadasValidas.length} filas listas para guardar en el
             nivel activo
           </span>
@@ -776,7 +814,7 @@ export function GeminiPlanoImporter({
               type="button"
               onClick={onClose}
               disabled={importing || savingBackgroundOnly}
-              className="h-10 px-4 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              className="h-10 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
             >
               Cancelar
             </button>
@@ -788,11 +826,11 @@ export function GeminiPlanoImporter({
                 filasSeleccionadasValidas.length === 0
               }
               onClick={handleConfirmImport}
-              className="h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
+              className="h-10 px-4 rounded-xl bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-2 disabled:opacity-50"
             >
               {importing && <Loader2 className="h-4 w-4 animate-spin" />}
               {importing
-                ? "Guardando en Supabase..."
+                ? "Guardando..."
                 : `Guardar ${filasSeleccionadasValidas.length} elementos al plano`}
             </button>
           </div>

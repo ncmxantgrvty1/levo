@@ -58,6 +58,7 @@ export interface Elemento {
   tipo: TipoElemento;
   piso: string;
   zona: string;
+  departamento?: string | null;
   dimensiones: string;
   especificacion: string | null;
   estado: EstadoElemento;
@@ -91,6 +92,7 @@ export interface GeminiElementoSugerido {
   tipo: TipoElemento | string;
   piso: string;
   zona: string;
+  departamento?: string | null;
   dimensiones?: string;
   ancho_mm?: number | null;
   alto_mm?: number | null;
@@ -104,6 +106,7 @@ export interface CuadroVanoRow {
   tipo: TipoElemento;
   piso: string;
   zona: string;
+  departamento: string;
   ancho: string;
   alto: string;
   notas: string;
@@ -141,58 +144,101 @@ export const ESTADO_META: Record<EstadoElemento, EstadoMeta> = {
     label: "Pendiente",
     shortLabel: "Pend.",
     description: "Fabricado o por despachar a obra",
-    badgeClass: "bg-slate-100 text-slate-700 border-slate-300",
-    barClass: "bg-slate-400",
+    badgeClass:
+      "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600",
+    barClass: "bg-slate-400 dark:bg-slate-500",
     markerClass: "bg-slate-600 text-white border-white",
     ringClass: "ring-slate-400/50",
     dotClass: "bg-slate-500",
-    cellClass: "bg-slate-100 text-slate-700 border-slate-200",
+    cellClass:
+      "bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800/80 dark:text-slate-200 dark:border-slate-700",
   },
   en_sitio: {
     label: "En sitio",
     shortLabel: "Sitio",
     description: "Material recepcionado en piso/zona",
-    badgeClass: "bg-sky-50 text-sky-700 border-sky-300",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700",
     barClass: "bg-sky-500",
     markerClass: "bg-sky-600 text-white border-white",
     ringClass: "ring-sky-400/50",
     dotClass: "bg-sky-500",
-    cellClass: "bg-sky-50 text-sky-800 border-sky-200",
+    cellClass:
+      "bg-sky-50 text-sky-800 border-sky-200 dark:bg-sky-950/60 dark:text-sky-200 dark:border-sky-800",
   },
   en_proceso: {
     label: "En proceso",
     shortLabel: "Proceso",
     description: "Montaje, sellado o regulación en curso",
-    badgeClass: "bg-amber-50 text-amber-800 border-amber-300",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700",
     barClass: "bg-amber-500",
     markerClass: "bg-amber-500 text-slate-950 border-white",
     ringClass: "ring-amber-400/50",
     dotClass: "bg-amber-500",
-    cellClass: "bg-amber-50 text-amber-900 border-amber-200",
+    cellClass:
+      "bg-amber-50 text-amber-900 border-amber-200 dark:bg-amber-950/60 dark:text-amber-200 dark:border-amber-800",
   },
   instalado: {
     label: "Instalado",
     shortLabel: "Inst.",
     description: "Instalado, sellado y liberado",
-    badgeClass: "bg-emerald-50 text-emerald-700 border-emerald-300",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700",
     barClass: "bg-emerald-500",
     markerClass: "bg-emerald-600 text-white border-white",
     ringClass: "ring-emerald-400/50",
     dotClass: "bg-emerald-500",
-    cellClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    cellClass:
+      "bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-200 dark:border-emerald-800",
   },
   observado: {
     label: "Observado",
     shortLabel: "Obs.",
     description: "Con observación, daño o retraso reportado",
-    badgeClass: "bg-rose-50 text-rose-700 border-rose-300",
+    badgeClass:
+      "bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700",
     barClass: "bg-rose-500",
     markerClass: "bg-rose-600 text-white border-white",
     ringClass: "ring-rose-400/60",
     dotClass: "bg-rose-500",
-    cellClass: "bg-rose-50 text-rose-800 border-rose-200",
+    cellClass:
+      "bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-200 dark:border-rose-800",
   },
 };
+
+export const PROYECTO_ESTADO_META: Record<
+  EstadoProyecto,
+  { label: string; badgeClass: string }
+> = {
+  planificacion: {
+    label: "Planificación",
+    badgeClass:
+      "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-200 dark:border-slate-600",
+  },
+  en_ejecucion: {
+    label: "En ejecución",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700",
+  },
+  pausado: {
+    label: "Pausada",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700",
+  },
+  completado: {
+    label: "Finalizada",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700",
+  },
+};
+
+export const DEPARTAMENTO_SIN_ASIGNAR = "Sin asignar";
+
+export function normalizeDepartamento(departamento?: string | null): string {
+  const clean = departamento?.trim();
+  return clean || DEPARTAMENTO_SIN_ASIGNAR;
+}
 
 export const TIPO_META: Record<TipoElemento, { label: string; shortLabel: string }> = {
   ventana: { label: "Ventana", shortLabel: "V" },

@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import {
   AlertTriangle,
+  Building,
   Camera,
   Check,
   Clock,
@@ -14,21 +15,23 @@ import {
   User,
   X,
 } from "lucide-react";
+import { fileToDemoUrl } from "@/lib/demo/demo-store";
+import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import {
   ESTADOS_ORDEN,
   MOTIVOS_RETRASO_COMUNES,
   getEstadoMeta,
   getTipoMeta,
+  normalizeDepartamento,
   type Elemento,
   type EstadoElemento,
   type HistorialElemento,
 } from "@/lib/types/levo";
-import { fileToDemoUrl } from "@/lib/demo/demo-store";
-import { tryCreateBrowserClient } from "@/lib/supabase/client";
 
 interface ElementoDrawerProps {
   elemento: Elemento | null;
   historial: HistorialElemento[];
+  departamentosDisponibles?: string[];
   isDemoMode: boolean;
   onClose: () => void;
   onStartRelocate?: (elemento: Elemento) => void;
@@ -47,6 +50,7 @@ interface ElementoDrawerProps {
 export function ElementoDrawer({
   elemento,
   historial,
+  departamentosDisponibles = [],
   isDemoMode,
   onClose,
   onStartRelocate,
@@ -60,6 +64,7 @@ export function ElementoDrawer({
       key={elemento.id}
       elemento={elemento}
       historial={historial}
+      departamentosDisponibles={departamentosDisponibles}
       isDemoMode={isDemoMode}
       onClose={onClose}
       onStartRelocate={onStartRelocate}
@@ -72,6 +77,7 @@ export function ElementoDrawer({
 interface ElementoDrawerContentProps {
   elemento: Elemento;
   historial: HistorialElemento[];
+  departamentosDisponibles: string[];
   isDemoMode: boolean;
   onClose: () => void;
   onStartRelocate?: (elemento: Elemento) => void;
@@ -82,12 +88,16 @@ interface ElementoDrawerContentProps {
 function ElementoDrawerContent({
   elemento,
   historial,
+  departamentosDisponibles,
   isDemoMode,
   onClose,
   onStartRelocate,
   onRequestDelete,
   onUpdateElemento,
 }: ElementoDrawerContentProps) {
+  const [departamento, setDepartamento] = useState(
+    elemento.departamento ?? ""
+  );
   const [motivoRetraso, setMotivoRetraso] = useState(
     elemento.motivo_retraso ?? ""
   );
@@ -193,6 +203,7 @@ function ElementoDrawerContent({
       await onUpdateElemento(
         elemento.id,
         {
+          departamento: departamento.trim() || null,
           motivo_retraso: motivoRetraso.trim() || null,
           dias_retraso: Math.max(0, Number(diasRetraso) || 0),
           observaciones: observaciones.trim() || null,
@@ -203,12 +214,12 @@ function ElementoDrawerContent({
             observaciones.trim() ||
             (motivoRetraso.trim()
               ? `Retraso reportado: ${motivoRetraso.trim()}`
-              : "Evidencia / notas actualizadas"),
+              : "Detalles, departamento o evidencia actualizados"),
           motivo_retraso: motivoRetraso.trim() || null,
           evidencia_url: evidenciaUrl,
         }
       );
-      setFeedback("Registro de evidencia y retraso guardado");
+      setFeedback("Cambios guardados correctamente");
     } finally {
       setSaving(false);
     }
@@ -216,26 +227,26 @@ function ElementoDrawerContent({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-slate-950/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-end md:items-stretch md:justify-end bg-slate-950/55 backdrop-blur-[1px]"
       onClick={onClose}
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full md:w-[440px] max-h-[88vh] md:max-h-full bg-white rounded-t-3xl md:rounded-none md:rounded-l-2xl shadow-2xl flex flex-col overflow-hidden"
+        className="w-full md:w-[440px] max-h-[88vh] md:max-h-full bg-white dark:bg-slate-900 rounded-t-3xl md:rounded-none md:rounded-l-2xl shadow-2xl border-l border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
       >
         {/* Handle móvil */}
         <div className="md:hidden flex justify-center pt-2.5 pb-1">
-          <div className="h-1.5 w-12 rounded-full bg-slate-300" />
+          <div className="h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
         </div>
 
         {/* Header */}
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-start justify-between gap-3">
+        <div className="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
           <div>
-            <div className="flex items-center gap-2">
-              <span className="text-lg font-bold text-slate-900">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-lg font-bold text-slate-900 dark:text-white">
                 {elemento.codigo}
               </span>
-              <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 text-slate-700">
+              <span className="px-2 py-0.5 rounded-md text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
                 {tipoMeta.label}
               </span>
               <span
@@ -244,10 +255,11 @@ function ElementoDrawerContent({
                 {estadoActualMeta.label}
               </span>
             </div>
-            <p className="text-xs text-slate-500 mt-1 flex items-center gap-2 flex-wrap">
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 flex items-center gap-2 flex-wrap">
               <span className="inline-flex items-center gap-1">
                 <MapPin className="h-3.5 w-3.5" />
-                {elemento.piso} · {elemento.zona}
+                {elemento.piso} · {normalizeDepartamento(elemento.departamento)} ·{" "}
+                {elemento.zona}
               </span>
               <span>•</span>
               <span>{elemento.dimensiones}</span>
@@ -258,7 +270,7 @@ function ElementoDrawerContent({
             type="button"
             onClick={onClose}
             aria-label="Cerrar panel"
-            className="touch-target flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+            className="touch-target flex items-center justify-center rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="h-5 w-5" />
           </button>
@@ -268,30 +280,37 @@ function ElementoDrawerContent({
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
           {/* Meta técnica */}
           <div className="grid grid-cols-2 gap-2.5 text-xs">
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+              <span className="text-slate-400 block">Departamento</span>
+              <span className="font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1 mt-0.5">
+                <Building className="h-3.5 w-3.5 text-slate-400" />
+                {normalizeDepartamento(elemento.departamento)}
+              </span>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+              <span className="text-slate-400 block">Coordenada plano</span>
+              <span className="font-mono font-semibold text-slate-800 dark:text-slate-100 block mt-0.5">
+                X: {elemento.pos_x}% · Y: {elemento.pos_y}%
+              </span>
+            </div>
+            <div className="col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
               <span className="text-slate-400 block">Responsable</span>
-              <span className="font-semibold text-slate-800 inline-flex items-center gap-1 mt-0.5">
+              <span className="font-semibold text-slate-800 dark:text-slate-100 inline-flex items-center gap-1 mt-0.5">
                 <User className="h-3.5 w-3.5 text-slate-400" />
                 {elemento.responsable || "Sin asignar"}
               </span>
             </div>
-            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-              <span className="text-slate-400 block">Coordenada plano</span>
-              <span className="font-mono font-semibold text-slate-800 block mt-0.5">
-                X: {elemento.pos_x}% · Y: {elemento.pos_y}%
-              </span>
-            </div>
-              {elemento.especificacion && (
-                <div className="col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200/70">
-                  <span className="text-slate-400 block">Especificación</span>
-                  <span className="font-medium text-slate-800 block mt-0.5">
-                    {elemento.especificacion}
-                  </span>
-                </div>
-              )}
+            {elemento.especificacion && (
+              <div className="col-span-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700">
+                <span className="text-slate-400 block">Especificación</span>
+                <span className="font-medium text-slate-800 dark:text-slate-100 block mt-0.5">
+                  {elemento.especificacion}
+                </span>
+              </div>
+            )}
           </div>
 
-          {/* Acciones de ubicación y eliminación */}
+          {/* Acciones directas de ubicación y eliminación */}
           {(onStartRelocate || onRequestDelete) && (
             <div className="grid grid-cols-2 gap-2">
               {onStartRelocate && (
@@ -301,7 +320,7 @@ function ElementoDrawerContent({
                     onClose();
                     onStartRelocate(elemento);
                   }}
-                  className="h-10 px-3 rounded-xl border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="h-10 px-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Move className="h-3.5 w-3.5" />
                   Editar ubicación
@@ -311,7 +330,7 @@ function ElementoDrawerContent({
                 <button
                   type="button"
                   onClick={() => onRequestDelete(elemento)}
-                  className="h-10 px-3 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="h-10 px-3 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   Eliminar
@@ -323,7 +342,7 @@ function ElementoDrawerContent({
           {/* Cambio de estado con un toque */}
           <div>
             <div className="flex items-center justify-between mb-2">
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500">
+              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 Actualizar estado (1 toque)
               </h4>
               {saving && (
@@ -345,7 +364,7 @@ function ElementoDrawerContent({
                     className={`min-h-[48px] px-3 py-2 rounded-xl border text-left transition-all active:scale-[0.98] flex items-center justify-between gap-2 ${
                       isActive
                         ? `${meta.badgeClass} ring-2 ${meta.ringClass} font-bold`
-                        : "bg-white border-slate-200 hover:bg-slate-50 text-slate-700 font-medium"
+                        : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/80 text-slate-700 dark:text-slate-200 font-medium"
                     }`}
                   >
                     <span className="flex items-center gap-2 text-xs">
@@ -362,20 +381,42 @@ function ElementoDrawerContent({
           </div>
 
           {feedback && (
-            <div className="px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+            <div className="px-3 py-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200 text-xs font-medium">
               {feedback}
             </div>
           )}
 
-          {/* Evidencia y retraso */}
-          <form onSubmit={handleSaveDetails} className="space-y-3 pt-1 border-t border-slate-200">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 pt-2">
+          {/* Evidencia, departamento y retraso */}
+          <form
+            onSubmit={handleSaveDetails}
+            className="space-y-3 pt-1 border-t border-slate-200 dark:border-slate-800"
+          >
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 pt-2">
               <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
-              Evidencia y reporte de retraso
+              Departamento, evidencia y retraso
             </h4>
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Departamento / ambiente
+              </label>
+              <input
+                type="text"
+                list="drawer-departamentos-list"
+                value={departamento}
+                onChange={(e) => setDepartamento(e.target.value)}
+                placeholder="Ej. Dpto. 201, Áreas Comunes, Fachada"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
+              />
+              <datalist id="drawer-departamentos-list">
+                {departamentosDisponibles.map((dep) => (
+                  <option key={dep} value={dep} />
+                ))}
+              </datalist>
+            </div>
+
+            <div>
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Motivo de retraso / observación
               </label>
               <select
@@ -392,7 +433,7 @@ function ElementoDrawerContent({
                     setMotivoRetraso(val);
                   }
                 }}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-sm text-slate-800 mb-2"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-sm text-slate-800 dark:text-slate-100 mb-2"
               >
                 <option value="">Sin retraso / seleccionar motivo...</option>
                 {MOTIVOS_RETRASO_COMUNES.map((m) => (
@@ -411,13 +452,13 @@ function ElementoDrawerContent({
                 value={motivoRetraso}
                 onChange={(e) => setMotivoRetraso(e.target.value)}
                 placeholder="Detalle del motivo o incidencia..."
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Días de retraso
                 </label>
                 <div className="relative">
@@ -428,20 +469,20 @@ function ElementoDrawerContent({
                     max={365}
                     value={diasRetraso}
                     onChange={(e) => setDiasRetraso(Number(e.target.value))}
-                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 text-sm text-slate-900"
+                    className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">
+                <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                   Foto evidencia
                 </label>
-                <label className="h-10 px-3 rounded-xl border border-dashed border-slate-300 bg-slate-50 hover:bg-slate-100 text-xs font-semibold text-slate-700 flex items-center justify-center gap-1.5 cursor-pointer">
+                <label className="h-10 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-1.5 cursor-pointer">
                   {uploading ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Camera className="h-4 w-4 text-sky-600" />
+                    <Camera className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                   )}
                   <span>{uploading ? "Subiendo..." : "Tomar / Subir"}</span>
                   <input
@@ -456,7 +497,7 @@ function ElementoDrawerContent({
             </div>
 
             {evidenciaUrl && (
-              <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-50">
+              <div className="rounded-xl overflow-hidden border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={evidenciaUrl}
@@ -467,7 +508,7 @@ function ElementoDrawerContent({
             )}
 
             <div>
-              <label className="block text-xs font-medium text-slate-700 mb-1">
+              <label className="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Notas de campo
               </label>
               <textarea
@@ -475,22 +516,22 @@ function ElementoDrawerContent({
                 value={observaciones}
                 onChange={(e) => setObservaciones(e.target.value)}
                 placeholder="Notas de sellado, herrajes, recepción o liberación..."
-                className="w-full p-3 rounded-xl border border-slate-200 text-sm text-slate-900 placeholder:text-slate-400"
+                className="w-full p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400"
               />
             </div>
 
             <button
               type="submit"
               disabled={saving}
-              className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition-colors disabled:opacity-50"
+              className="w-full h-11 rounded-xl bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-sm font-semibold transition-colors disabled:opacity-50"
             >
-              {saving ? "Guardando..." : "Guardar evidencia y notas"}
+              {saving ? "Guardando..." : "Guardar cambios"}
             </button>
           </form>
 
           {/* Historial */}
-          <div className="pt-2 border-t border-slate-200">
-            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5 mb-3">
+          <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+            <h4 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mb-3">
               <History className="h-3.5 w-3.5" />
               Historial reciente
             </h4>
@@ -504,10 +545,10 @@ function ElementoDrawerContent({
                 {historialElemento.map((h) => (
                   <div
                     key={h.id}
-                    className="p-2.5 rounded-xl bg-slate-50 border border-slate-200/70 text-xs"
+                    className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/70 dark:border-slate-700 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-slate-800 dark:text-slate-100">
                         {getEstadoMeta(h?.estado_nuevo).label}
                       </span>
                       <span className="text-[11px] text-slate-400">
@@ -520,10 +561,12 @@ function ElementoDrawerContent({
                       </span>
                     </div>
                     {h.comentario && (
-                      <p className="text-slate-600 mt-1">{h.comentario}</p>
+                      <p className="text-slate-600 dark:text-slate-300 mt-1">
+                        {h.comentario}
+                      </p>
                     )}
                     {h.motivo_retraso && (
-                      <p className="text-rose-700 font-medium mt-0.5">
+                      <p className="text-rose-700 dark:text-rose-400 font-medium mt-0.5">
                         Motivo: {h.motivo_retraso}
                       </p>
                     )}

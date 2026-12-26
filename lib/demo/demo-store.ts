@@ -250,6 +250,7 @@ export interface CreateDemoElementoInput {
   tipo: TipoElemento | string;
   piso: string;
   zona: string;
+  departamento?: string | null;
   dimensiones: string;
   especificacion?: string | null;
   estado?: EstadoElemento;
@@ -281,6 +282,7 @@ export function createElemento(
     tipo: normalizeTipoElemento(input.tipo),
     piso: input.piso.trim() || "Piso 01",
     zona: input.zona.trim() || "General",
+    departamento: input.departamento?.trim() || null,
     dimensiones: input.dimensiones.trim() || "Por definir",
     especificacion: input.especificacion ?? null,
     estado: estadoInicial,

@@ -20,14 +20,19 @@ export const viewport: Viewport = {
   themeColor: "#0f172a",
 };
 
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('levo_theme');var d=t==='dark'||(!t&&window.matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.classList.toggle('dark',d);}catch(e){}})();`;
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className={inter.className}>
-      <body className="min-h-screen bg-slate-50 text-slate-900 antialiased">
+    <html lang="es" className={inter.className} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
+      <body className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 antialiased transition-colors duration-150">
         {children}
       </body>
     </html>

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
+  Building,
   CheckCircle2,
   Layers,
   Loader2,
@@ -38,9 +39,11 @@ import {
   uploadPlanoArchivo,
 } from "@/lib/supabase/storage";
 import {
+  DEPARTAMENTO_SIN_ASIGNAR,
   ESTADOS_ORDEN,
   getEstadoMeta,
   getTipoMeta,
+  normalizeDepartamento,
   normalizeTipoElemento,
   sortPlanosPorPiso,
   type Elemento,
@@ -64,6 +67,13 @@ interface ObraDetalleClientProps {
   userEmail: string | null;
   perfil?: PerfilUsuario | null;
 }
+
+const DEPARTAMENTOS_SUGERIDOS = [
+  "Áreas Comunes",
+  "Fachada",
+  "Hall",
+  "Terraza",
+];
 
 export function ObraDetalleClient({
   requestedProyectoId,
@@ -112,6 +122,11 @@ export function ObraDetalleClient({
   const [estadoFiltro, setEstadoFiltro] = useState<EstadoElemento | "todos">(
     "todos"
   );
+  const [departamentoFiltro, setDepartamentoFiltro] = useState<string>("todos");
+  const [customDepartamentos, setCustomDepartamentos] = useState<string[]>([]);
+  const [nuevoDeptoModalOpen, setNuevoDeptoModalOpen] = useState(false);
+  const [nuevoDeptoInput, setNuevoDeptoInput] = useState("");
+
   const [search, setSearch] = useState("");
   const [placementMode, setPlacementMode] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<{
@@ -130,6 +145,7 @@ export function ObraDetalleClient({
   // Estado formulario rápido de nuevo marcador
   const [newCodigo, setNewCodigo] = useState("");
   const [newTipo, setNewTipo] = useState<TipoElemento>("ventana");
+  const [newDepartamento, setNewDepartamento] = useState("");
   const [newZona, setNewZona] = useState("Norte");
   const [newDimensiones, setNewDimensiones] = useState("2400 x 1500 mm");
   const [newResponsable, setNewResponsable] = useState("Cuadrilla Alpha");
@@ -223,20 +239,81 @@ export function ObraDetalleClient({
     });
   }, [elementos, activePlano]);
 
+  // Lista única de departamentos en el nivel activo + departamentos creados por el usuario
+  const departamentosDelNivel = useMemo(() => {
+    const set = new Set<string>();
+    for (const el of elementosDelNivel) {
+      set.add(normalizeDepartamento(el.departamento));
+    }
+    for (const dep of customDepartamentos) {
+      if (dep.trim()) set.add(dep.trim());
+    }
+    return Array.from(set).sort((a, b) => {
+      if (a === DEPARTAMENTO_SIN_ASIGNAR) return 1;
+      if (b === DEPARTAMENTO_SIN_ASIGNAR) return -1;
+      return a.localeCompare(b, "es", { numeric: true });
+    });
+  }, [elementosDelNivel, customDepartamentos]);
+
+  const departamentosSugeridosParaInput = useMemo(() => {
+    const set = new Set<string>([
+      ...departamentosDelNivel.filter((d) => d !== DEPARTAMENTO_SIN_ASIGNAR),
+      ...DEPARTAMENTOS_SUGERIDOS,
+    ]);
+    return Array.from(set);
+  }, [departamentosDelNivel]);
+
   const elementosDelPlano = useMemo(() => {
     const q = search.trim().toLowerCase();
     return elementosDelNivel.filter((el) => {
       if (estadoFiltro !== "todos" && el.estado !== estadoFiltro) {
         return false;
       }
+      if (
+        departamentoFiltro !== "todos" &&
+        normalizeDepartamento(el.departamento) !== departamentoFiltro
+      ) {
+        return false;
+      }
       if (q) {
-        const hay = `${el.codigo} ${el.zona} ${el.piso} ${el.responsable ?? ""}`
+        const hay = `${el.codigo} ${el.zona} ${el.piso} ${el.departamento ?? ""} ${el.responsable ?? ""}`
           .toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [elementosDelNivel, estadoFiltro, search]);
+  }, [elementosDelNivel, estadoFiltro, departamentoFiltro, search]);
+
+  // Agrupación visual por departamento dentro del nivel activo
+  const gruposPorDepartamento = useMemo(() => {
+    const map = new Map<string, Elemento[]>();
+
+    for (const el of elementosDelPlano) {
+      const dep = normalizeDepartamento(el.departamento);
+      const list = map.get(dep);
+      if (list) {
+        list.push(el);
+      } else {
+        map.set(dep, [el]);
+      }
+    }
+
+    // Si hay filtro de departamento específico o búsqueda vacía y departamento creado sin elementos aún
+    if (
+      departamentoFiltro !== "todos" &&
+      !map.has(departamentoFiltro) &&
+      search.trim() === "" &&
+      estadoFiltro === "todos"
+    ) {
+      map.set(departamentoFiltro, []);
+    }
+
+    return Array.from(map.entries()).sort(([a], [b]) => {
+      if (a === DEPARTAMENTO_SIN_ASIGNAR) return 1;
+      if (b === DEPARTAMENTO_SIN_ASIGNAR) return -1;
+      return a.localeCompare(b, "es", { numeric: true });
+    });
+  }, [elementosDelPlano, departamentoFiltro, search, estadoFiltro]);
 
   const selectedElemento = useMemo(
     () => elementos.find((e) => e.id === selectedElementoId) ?? null,
@@ -252,6 +329,20 @@ export function ObraDetalleClient({
     return elementos.filter((el) =>
       el.plano_id ? el.plano_id === plano.id : el.piso === plano.piso
     ).length;
+  }
+
+  function handleCrearDepartamento(e: React.FormEvent) {
+    e.preventDefault();
+    const depClean = nuevoDeptoInput.trim();
+    if (!depClean) return;
+
+    setCustomDepartamentos((prev) =>
+      prev.includes(depClean) ? prev : [...prev, depClean]
+    );
+    setDepartamentoFiltro(depClean);
+    setNewDepartamento(depClean);
+    setNuevoDeptoInput("");
+    setNuevoDeptoModalOpen(false);
   }
 
   async function handleUpdateElemento(
@@ -335,6 +426,12 @@ export function ObraDetalleClient({
     setPendingCoords({ posX, posY });
     setPlacementMode(false);
     setNewCodigo(`V-${elementos.length + 101}`);
+    setNewDepartamento(
+      departamentoFiltro !== "todos" &&
+        departamentoFiltro !== DEPARTAMENTO_SIN_ASIGNAR
+        ? departamentoFiltro
+        : ""
+    );
   }
 
   async function handleCreateElemento(e: React.FormEvent) {
@@ -343,6 +440,7 @@ export function ObraDetalleClient({
 
     const nowIso = new Date().toISOString();
     const codigoClean = newCodigo.trim().toUpperCase();
+    const departamentoClean = newDepartamento.trim() || null;
     const tempId =
       typeof crypto !== "undefined" && "randomUUID" in crypto
         ? crypto.randomUUID()
@@ -356,6 +454,7 @@ export function ObraDetalleClient({
       tipo: newTipo,
       piso: activePlano?.piso ?? "Piso 01",
       zona: newZona.trim() || "General",
+      departamento: departamentoClean,
       dimensiones: newDimensiones.trim() || "Por definir",
       especificacion: null,
       estado: "pendiente",
@@ -382,6 +481,7 @@ export function ObraDetalleClient({
           tipo: newTipo,
           piso: activePlano?.piso ?? "Piso 01",
           zona: newZona.trim() || "General",
+          departamento: departamentoClean,
           dimensiones: newDimensiones.trim() || "Por definir",
           pos_x: pendingCoords.posX,
           pos_y: pendingCoords.posY,
@@ -415,6 +515,7 @@ export function ObraDetalleClient({
           tipo: nuevoElemento.tipo,
           piso: nuevoElemento.piso,
           zona: nuevoElemento.zona,
+          departamento: nuevoElemento.departamento,
           dimensiones: nuevoElemento.dimensiones,
           estado: nuevoElemento.estado,
           pos_x: nuevoElemento.pos_x,
@@ -493,6 +594,7 @@ export function ObraDetalleClient({
         tipo: normalizeTipoElemento(s.tipo),
         piso: s.piso?.trim() || targetPlano?.piso || "Piso 01",
         zona: s.zona?.trim() || "General",
+        departamento: s.departamento?.trim() || null,
         dimensiones: dimText,
         especificacion: s.especificacion ?? s.descripcion ?? null,
         estado: "pendiente",
@@ -523,6 +625,7 @@ export function ObraDetalleClient({
             tipo: item.tipo,
             piso: item.piso,
             zona: item.zona,
+            departamento: item.departamento,
             dimensiones: item.dimensiones,
             especificacion: item.especificacion,
             estado: item.estado,
@@ -559,6 +662,7 @@ export function ObraDetalleClient({
           tipo: n.tipo,
           piso: n.piso,
           zona: n.zona,
+          departamento: n.departamento,
           dimensiones: n.dimensiones,
           especificacion: n.especificacion,
           estado: n.estado,
@@ -628,6 +732,7 @@ export function ObraDetalleClient({
   function handleNivelCreated(nuevoPlano: Plano) {
     setPlanosList((prev) => sortPlanosPorPiso([...prev, nuevoPlano]));
     setActivePlanoId(nuevoPlano.id);
+    setDepartamentoFiltro("todos");
     setSelectedElementoId(null);
     setRelocatingElementoId(null);
     setStatusBanner({
@@ -733,7 +838,7 @@ export function ObraDetalleClient({
       setActivePlanoId(el.plano_id);
     }
     setPlacementMode(false);
-    setSelectedElementoId(el.id);
+    setSelectedElementoId(null);
     setRelocatingElementoId(el.id);
     setStatusBanner(null);
     viewerSectionRef.current?.scrollIntoView({
@@ -873,19 +978,19 @@ export function ObraDetalleClient({
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              Gerencia
+              Obras
             </Link>
             {realtimeActive && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-700 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
                 <Wifi className="h-3 w-3" />
                 Realtime
               </span>
             )}
             {replacingFile && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 border border-sky-200 text-sky-700 text-[11px] font-semibold">
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
                 <Loader2 className="h-3 w-3 animate-spin" />
                 Actualizando plano...
               </span>
@@ -896,9 +1001,9 @@ export function ObraDetalleClient({
             <button
               type="button"
               onClick={() => setNuevoNivelOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 hover:bg-slate-50 text-slate-800 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
             >
-              <Plus className="h-4 w-4 text-sky-600" />
+              <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               Nuevo nivel
             </button>
 
@@ -918,8 +1023,8 @@ export function ObraDetalleClient({
           <div
             className={`px-4 py-2.5 rounded-xl border text-xs font-medium flex items-center justify-between gap-2 ${
               statusBanner.type === "error"
-                ? "bg-rose-50 border-rose-200 text-rose-800"
-                : "bg-emerald-50 border-emerald-200 text-emerald-800"
+                ? "bg-rose-50 dark:bg-rose-950/60 border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200"
+                : "bg-emerald-50 dark:bg-emerald-950/60 border-emerald-200 dark:border-emerald-800 text-emerald-800 dark:text-emerald-200"
             }`}
           >
             <span className="inline-flex items-center gap-2">
@@ -933,19 +1038,20 @@ export function ObraDetalleClient({
             <button
               type="button"
               onClick={() => setStatusBanner(null)}
-              className="p-1 rounded hover:bg-black/5"
+              className="p-1 rounded hover:bg-black/5 dark:hover:bg-white/10"
             >
               <X className="h-3.5 w-3.5" />
             </button>
           </div>
         )}
 
-        {/* Selector multi-nivel por piso + búsqueda */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-3 sm:p-4 shadow-xs space-y-3">
+        {/* Selector jerárquico Nivel -> Departamento + búsqueda y estados */}
+        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs space-y-3">
+          {/* Nivel 1: Pisos / Niveles */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
               {planosOrdenados.length === 0 ? (
-                <span className="text-xs text-slate-500 px-2 py-1">
+                <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
                   Sin niveles registrados aún
                 </span>
               ) : (
@@ -958,13 +1064,14 @@ export function ObraDetalleClient({
                       type="button"
                       onClick={() => {
                         setActivePlanoId(pl.id);
+                        setDepartamentoFiltro("todos");
                         setRelocatingElementoId(null);
                         setPlacementMode(false);
                       }}
                       className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
                         isSelected
-                          ? "bg-slate-900 text-white border-slate-900"
-                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                          ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
+                          : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
                       }`}
                     >
                       <Layers className="h-3.5 w-3.5" />
@@ -973,7 +1080,7 @@ export function ObraDetalleClient({
                         className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
                           isSelected
                             ? "bg-white/20 text-white"
-                            : "bg-slate-200 text-slate-700"
+                            : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
                         }`}
                       >
                         {count}
@@ -990,20 +1097,73 @@ export function ObraDetalleClient({
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar código (ej. V-201)..."
-                className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-900 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white"
+                placeholder="Buscar código, dpto., zona..."
+                className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
               />
             </div>
           </div>
 
+          {/* Nivel 2: Departamentos dentro del nivel activo */}
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1">
+              <Building className="h-3.5 w-3.5" />
+              Departamentos:
+            </span>
+
+            <button
+              type="button"
+              onClick={() => setDepartamentoFiltro("todos")}
+              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                departamentoFiltro === "todos"
+                  ? "bg-sky-600 text-white border-sky-600"
+                  : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+              }`}
+            >
+              Todos ({elementosDelNivel.length})
+            </button>
+
+            {departamentosDelNivel.map((dep) => {
+              const active = departamentoFiltro === dep;
+              const count = elementosDelNivel.filter(
+                (el) => normalizeDepartamento(el.departamento) === dep
+              ).length;
+              return (
+                <button
+                  key={dep}
+                  type="button"
+                  onClick={() =>
+                    setDepartamentoFiltro(active ? "todos" : dep)
+                  }
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-colors ${
+                    active
+                      ? "bg-sky-600 text-white border-sky-600"
+                      : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {dep} ({count})
+                </button>
+              );
+            })}
+
+            <button
+              type="button"
+              onClick={() => setNuevoDeptoModalOpen(true)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-sky-400 dark:border-sky-600 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 text-[11px] font-semibold transition-colors"
+            >
+              <Plus className="h-3 w-3" />
+              Departamento
+            </button>
+          </div>
+
+          {/* Filtros de estado */}
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
             <button
               type="button"
               onClick={() => setEstadoFiltro("todos")}
               className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
                 estadoFiltro === "todos"
-                  ? "bg-slate-800 text-white border-slate-800"
-                  : "bg-white text-slate-600 border-slate-200"
+                  ? "bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-800 dark:border-slate-200"
+                  : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
               }`}
             >
               Todos ({elementosDelNivel.length})
@@ -1022,7 +1182,7 @@ export function ObraDetalleClient({
                   className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${
                     active
                       ? `${meta.badgeClass} ring-2 ${meta.ringClass}`
-                      : "bg-white text-slate-600 border-slate-200"
+                      : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
                   }`}
                 >
                   <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
@@ -1064,100 +1224,135 @@ export function ObraDetalleClient({
           />
         </div>
 
-        {/* Lista/tabla del nivel con acciones Editar ubicación y Eliminar */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-            <h3 className="text-sm font-semibold text-slate-900">
-              Elementos en {activePlano?.piso ?? "obra"} ({elementosDelPlano.length})
-            </h3>
-            <span className="text-xs text-slate-500">
-              Toca para actualizar estado o usa Editar ubicación / Eliminar
-            </span>
+        {/* Lista/tabla del nivel agrupada visualmente por Departamento */}
+        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
+                Elementos en {activePlano?.piso ?? "obra"} (
+                {elementosDelPlano.length})
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                Agrupados por departamento · Toca una tarjeta para actualizar
+                estado o reubicar
+              </p>
+            </div>
           </div>
 
-          {elementosDelPlano.length === 0 ? (
-            <p className="text-xs text-slate-500 py-4 text-center">
+          {gruposPorDepartamento.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
               No hay elementos registrados en este nivel con los filtros actuales.
             </p>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-              {elementosDelPlano.map((el) => {
-                const meta = getEstadoMeta(el?.estado);
-                const tipoMeta = getTipoMeta(el?.tipo);
-                const isRelocating = relocatingElementoId === el.id;
+            <div className="space-y-5">
+              {gruposPorDepartamento.map(([depNombre, items]) => {
+                const instCount = items.filter(
+                  (i) => i.estado === "instalado"
+                ).length;
 
                 return (
-                  <div
-                    key={el.id}
-                    onClick={() => setSelectedElementoId(el.id)}
-                    role="button"
-                    tabIndex={0}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedElementoId(el.id);
-                      }
-                    }}
-                    className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
-                      isRelocating
-                        ? "border-amber-400 bg-amber-50/60 ring-2 ring-amber-200"
-                        : selectedElementoId === el.id
-                        ? "border-sky-500 bg-sky-50/40 ring-2 ring-sky-200"
-                        : "border-slate-200 hover:bg-slate-50"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-bold text-sm text-slate-900">
-                        {el.codigo}
-                      </span>
-                      <span
-                        className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
-                        />
-                        {meta.label}
+                  <div key={depNombre} className="space-y-2.5">
+                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Building className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                        <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
+                          {depNombre}
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                        {instCount}/{items.length} instalados
                       </span>
                     </div>
 
-                    <p className="text-xs text-slate-600 mt-1">
-                      {tipoMeta.label} · {el.zona} · {el.dimensiones}
-                    </p>
-                    <p className="text-[11px] font-mono text-slate-400 mt-0.5">
-                      Posición: X {el.pos_x}% · Y {el.pos_y}%
-                    </p>
-
-                    {el.motivo_retraso && (
-                      <p className="text-[11px] text-rose-700 font-medium mt-1 truncate">
-                        {el.motivo_retraso}
+                    {items.length === 0 ? (
+                      <p className="text-xs text-slate-400 dark:text-slate-500 px-3 py-2">
+                        Aún no hay elementos en {depNombre}. Usa &ldquo;Ubicar
+                        elemento&rdquo; o el cuadro de vanos para agregarlos.
                       </p>
+                    ) : (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                        {items.map((el) => {
+                          const meta = getEstadoMeta(el?.estado);
+                          const tipoMeta = getTipoMeta(el?.tipo);
+                          const isRelocating = relocatingElementoId === el.id;
+
+                          return (
+                            <div
+                              key={el.id}
+                              onClick={() => setSelectedElementoId(el.id)}
+                              role="button"
+                              tabIndex={0}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter" || e.key === " ") {
+                                  e.preventDefault();
+                                  setSelectedElementoId(el.id);
+                                }
+                              }}
+                              className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                                isRelocating
+                                  ? "border-amber-400 bg-amber-50/60 dark:bg-amber-950/40 ring-2 ring-amber-200 dark:ring-amber-700"
+                                  : selectedElementoId === el.id
+                                  ? "border-sky-500 bg-sky-50/40 dark:bg-sky-950/40 ring-2 ring-sky-200 dark:ring-sky-800"
+                                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-bold text-sm text-slate-900 dark:text-white">
+                                  {el.codigo}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                                  />
+                                  {meta.label}
+                                </span>
+                              </div>
+
+                              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                                {tipoMeta.label} · {el.zona} · {el.dimensiones}
+                              </p>
+                              <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">
+                                Posición: X {el.pos_x}% · Y {el.pos_y}%
+                              </p>
+
+                              {el.motivo_retraso && (
+                                <p className="text-[11px] text-rose-700 dark:text-rose-400 font-medium mt-1 truncate">
+                                  {el.motivo_retraso}
+                                </p>
+                              )}
+
+                              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleStartRelocate(el);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[11px] font-semibold transition-colors"
+                                >
+                                  <Move className="h-3 w-3" />
+                                  Editar ubicación
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setConfirmDeleteTarget(el);
+                                  }}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-[11px] font-semibold transition-colors"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  Eliminar
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
                     )}
-
-                    <div className="mt-2.5 pt-2 border-t border-slate-100 flex items-center justify-end gap-1.5">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleStartRelocate(el);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-900 text-[11px] font-semibold transition-colors"
-                      >
-                        <Move className="h-3 w-3" />
-                        Editar ubicación
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setConfirmDeleteTarget(el);
-                        }}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-semibold transition-colors"
-                      >
-                        <Trash2 className="h-3 w-3" />
-                        Eliminar
-                      </button>
-                    </div>
                   </div>
                 );
               })}
@@ -1166,31 +1361,103 @@ export function ObraDetalleClient({
         </section>
       </div>
 
+      {/* Modal rápido para agregar departamento al nivel */}
+      {nuevoDeptoModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
+          onClick={() => setNuevoDeptoModalOpen(false)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleCrearDepartamento}
+            className="w-full max-w-sm bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
+          >
+            <div className="flex items-center justify-between">
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                <Building className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                Nuevo departamento
+              </h3>
+              <button
+                type="button"
+                onClick={() => setNuevoDeptoModalOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Nombre del departamento o ambiente *
+              </label>
+              <input
+                type="text"
+                required
+                autoFocus
+                value={nuevoDeptoInput}
+                onChange={(e) => setNuevoDeptoInput(e.target.value)}
+                placeholder="Ej. Dpto. 203, Áreas Comunes, Fachada"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1.5">
+              {DEPARTAMENTOS_SUGERIDOS.map((sug) => (
+                <button
+                  key={sug}
+                  type="button"
+                  onClick={() => setNuevoDeptoInput(sug)}
+                  className="px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                >
+                  {sug}
+                </button>
+              ))}
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setNuevoDeptoModalOpen(false)}
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
+              >
+                Agregar
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Modal rápido para nuevo marcador tras tocar el plano */}
       {pendingCoords && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/50"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
           onClick={() => !creatingElemento && setPendingCoords(null)}
         >
           <form
             onClick={(e) => e.stopPropagation()}
             onSubmit={handleCreateElemento}
-            className="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4"
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
           >
             <div className="flex items-center justify-between">
               <div>
-                <h3 className="text-base font-bold text-slate-900 flex items-center gap-1.5">
-                  <Plus className="h-4 w-4 text-sky-600" />
+                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                  <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
                   Nuevo elemento en {activePlano?.piso ?? "plano"}
                 </h3>
-                <p className="text-xs text-slate-500 font-mono">
+                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
                   Posición: X {pendingCoords.posX}% · Y {pendingCoords.posY}%
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setPendingCoords(null)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -1198,7 +1465,7 @@ export function ObraDetalleClient({
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Código
                 </label>
                 <input
@@ -1206,18 +1473,18 @@ export function ObraDetalleClient({
                   required
                   value={newCodigo}
                   onChange={(e) => setNewCodigo(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Tipo
                 </label>
                 <select
                   value={newTipo}
                   onChange={(e) => setNewTipo(e.target.value as TipoElemento)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                 >
                   <option value="ventana">Ventana</option>
                   <option value="mampara">Mampara</option>
@@ -1226,40 +1493,59 @@ export function ObraDetalleClient({
                 </select>
               </div>
 
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Departamento / ambiente
+                </label>
+                <input
+                  type="text"
+                  list="nuevo-elemento-departamentos"
+                  value={newDepartamento}
+                  onChange={(e) => setNewDepartamento(e.target.value)}
+                  placeholder="Ej. Dpto. 201, Áreas Comunes, Fachada"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                />
+                <datalist id="nuevo-elemento-departamentos">
+                  {departamentosSugeridosParaInput.map((dep) => (
+                    <option key={dep} value={dep} />
+                  ))}
+                </datalist>
+              </div>
+
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Zona / Frente
                 </label>
                 <input
                   type="text"
                   value={newZona}
                   onChange={(e) => setNewZona(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Dimensiones
                 </label>
                 <input
                   type="text"
                   value={newDimensiones}
                   onChange={(e) => setNewDimensiones(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Responsable / Cuadrilla
               </label>
               <input
                 type="text"
                 value={newResponsable}
                 onChange={(e) => setNewResponsable(e.target.value)}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
 
@@ -1268,14 +1554,14 @@ export function ObraDetalleClient({
                 type="button"
                 disabled={creatingElemento}
                 onClick={() => setPendingCoords(null)}
-                className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
                 disabled={creatingElemento}
-                className="flex-1 h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+                className="flex-1 h-10 rounded-xl bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
               >
                 {creatingElemento && (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1290,26 +1576,27 @@ export function ObraDetalleClient({
       {/* Modal de confirmación explícita para eliminar elemento */}
       {confirmDeleteTarget && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
           onClick={() => !deleting && setConfirmDeleteTarget(null)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4"
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
           >
             <div className="flex items-start gap-3">
-              <div className="h-10 w-10 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-600 shrink-0">
+              <div className="h-10 w-10 rounded-xl bg-rose-50 dark:bg-rose-950 border border-rose-200 dark:border-rose-800 flex items-center justify-center text-rose-600 dark:text-rose-400 shrink-0">
                 <Trash2 className="h-5 w-5" />
               </div>
               <div>
-                <h3 className="text-base font-bold text-slate-900">
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
                   Eliminar elemento {confirmDeleteTarget.codigo}
                 </h3>
-                <p className="text-xs text-slate-600 mt-1">
+                <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
                   ¿Confirmas que deseas eliminar permanentemente{" "}
                   <strong>{confirmDeleteTarget.codigo}</strong> (
-                  {confirmDeleteTarget.piso} · {confirmDeleteTarget.zona}) y su
-                  historial de Supabase? Esta acción no se puede deshacer.
+                  {confirmDeleteTarget.piso} ·{" "}
+                  {normalizeDepartamento(confirmDeleteTarget.departamento)} ·{" "}
+                  {confirmDeleteTarget.zona})? Esta acción no se puede deshacer.
                 </p>
               </div>
             </div>
@@ -1319,7 +1606,7 @@ export function ObraDetalleClient({
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDeleteTarget(null)}
-                className="flex-1 h-10 rounded-xl border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
               >
                 Cancelar
               </button>
@@ -1341,6 +1628,7 @@ export function ObraDetalleClient({
       <ElementoDrawer
         elemento={selectedElemento}
         historial={historial}
+        departamentosDisponibles={departamentosSugeridosParaInput}
         isDemoMode={isDemoMode}
         onClose={() => setSelectedElementoId(null)}
         onStartRelocate={handleStartRelocate}
@@ -1363,11 +1651,18 @@ export function ObraDetalleClient({
 
       {/* Modal de cuadro de vanos editable e importación con Gemini */}
       <GeminiPlanoImporter
-        key={activePlano?.id ?? "no-plano"}
+        key={`${activePlano?.id ?? "no-plano"}-${departamentoFiltro}`}
         isOpen={geminiOpen}
         proyectoId={proyectoActivo.id}
         planoId={activePlano?.id ?? null}
         defaultPiso={activePlano?.piso ?? "Piso 01"}
+        defaultDepartamento={
+          departamentoFiltro !== "todos" &&
+          departamentoFiltro !== DEPARTAMENTO_SIN_ASIGNAR
+            ? departamentoFiltro
+            : ""
+        }
+        departamentosDisponibles={departamentosSugeridosParaInput}
         isDemoMode={isDemoMode}
         onClose={() => setGeminiOpen(false)}
         onImportElementos={handleImportFromGemini}

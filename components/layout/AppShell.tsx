@@ -17,6 +17,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { resetDemoData } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import type { PerfilUsuario } from "@/lib/types/levo";
@@ -86,9 +87,9 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col md:flex-row">
+    <div className="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col md:flex-row">
       {/* Sidebar Desktop */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 text-slate-100 border-r border-slate-800 z-30">
+      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 dark:bg-slate-900/95 text-slate-100 border-r border-slate-800 z-30">
         <div className="flex items-center gap-3 px-5 h-16 border-b border-slate-800">
           <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
             <Layers className="h-5 w-5" />
@@ -122,6 +123,8 @@ export function AppShell({
         </nav>
 
         <div className="p-3 border-t border-slate-800 space-y-2">
+          <ThemeToggle />
+
           {isDemoMode && (
             <div className="px-3 py-2 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
               Sandbox local activo. Tus cambios se guardan solo en este navegador.
@@ -191,12 +194,13 @@ export function AppShell({
           </div>
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           {isDemoMode && (
             <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30">
               Demo
             </span>
           )}
+          <ThemeToggle compact />
           <Link
             href="/login"
             className="touch-target flex items-center justify-center rounded-lg px-2.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
@@ -210,9 +214,9 @@ export function AppShell({
       {/* Main Content */}
       <div className="flex-1 md:pl-64 flex flex-col min-w-0 pb-20 md:pb-8">
         {isDemoMode && (
-          <div className="bg-amber-50 border-b border-amber-200 px-4 py-2.5 md:px-6 lg:px-8">
+          <div className="bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/70 px-4 py-2.5 md:px-6 lg:px-8">
             <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-950">
+              <div className="flex items-center gap-2 text-xs sm:text-sm font-medium text-amber-950 dark:text-amber-200">
                 <span className="h-2 w-2 rounded-full bg-amber-500 shrink-0" />
                 <span>
                   Modo Demo Interactivo — Tus cambios se guardan solo en este navegador
@@ -223,7 +227,7 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={handleResetDemo}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-amber-100/70 border border-amber-300 text-amber-900 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-amber-100/70 dark:hover:bg-slate-800 border border-amber-300 dark:border-amber-700 text-amber-900 dark:text-amber-200 text-xs font-semibold transition-colors"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reiniciar demo
@@ -231,14 +235,14 @@ export function AppShell({
                 <button
                   type="button"
                   onClick={() => setAccesoModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-sky-50 border border-slate-300 text-slate-800 text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white dark:bg-slate-900 hover:bg-sky-50 dark:hover:bg-slate-800 border border-slate-300 dark:border-slate-700 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
                 >
-                  <KeyRound className="h-3.5 w-3.5 text-sky-600" />
+                  <KeyRound className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
                   Solicitar acceso
                 </button>
                 <Link
                   href="/login"
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-xs font-semibold transition-colors"
                 >
                   <LogIn className="h-3.5 w-3.5" />
                   Iniciar sesión
@@ -249,16 +253,18 @@ export function AppShell({
         )}
 
         {(title || subtitle) && (
-          <div className="hidden md:block bg-white border-b border-slate-200 px-6 lg:px-8 py-4">
+          <div className="hidden md:block bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 lg:px-8 py-4">
             <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
               <div>
                 {title && (
-                  <h1 className="text-xl font-bold text-slate-900 tracking-tight">
+                  <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
                     {title}
                   </h1>
                 )}
                 {subtitle && (
-                  <p className="text-sm text-slate-500 mt-0.5">{subtitle}</p>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                    {subtitle}
+                  </p>
                 )}
               </div>
             </div>
@@ -273,7 +279,7 @@ export function AppShell({
       {/* Bottom Navigation Mobile / Tablet (uso con una mano en obra) */}
       <nav
         aria-label="Navegación principal móvil"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white border-t border-slate-200 shadow-lg flex items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 shadow-lg flex items-stretch justify-around px-2 pb-[env(safe-area-inset-bottom)]"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
@@ -282,7 +288,9 @@ export function AppShell({
               key={item.href}
               href={item.href}
               className={`flex-1 flex flex-col items-center justify-center py-2.5 gap-1 text-[11px] font-semibold transition-colors ${
-                item.active ? "text-sky-600" : "text-slate-500 hover:text-slate-900"
+                item.active
+                  ? "text-sky-600 dark:text-sky-400"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
               <Icon className={`h-5 w-5 ${item.active ? "stroke-[2.4]" : ""}`} />
@@ -294,23 +302,23 @@ export function AppShell({
       {/* Modal de acceso bajo invitación */}
       {accesoModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 backdrop-blur-[1px]"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]"
           onClick={() => setAccesoModalOpen(false)}
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-white rounded-2xl p-5 shadow-2xl border border-slate-200 space-y-4"
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
           >
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="h-9 w-9 rounded-xl bg-sky-50 border border-sky-200 flex items-center justify-center text-sky-600 shrink-0">
+                <div className="h-9 w-9 rounded-xl bg-sky-50 dark:bg-sky-950 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <h3 className="text-base font-bold text-slate-900">
+                  <h3 className="text-base font-bold text-slate-900 dark:text-white">
                     Acceso bajo invitación
                   </h3>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
                     Uso con base de datos real en Supabase
                   </p>
                 </div>
@@ -319,13 +327,13 @@ export function AppShell({
                 type="button"
                 onClick={() => setAccesoModalOpen(false)}
                 aria-label="Cerrar"
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <X className="h-5 w-5" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-600 leading-relaxed">
+            <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
               Las cuentas para obras reales de <strong>levo</strong> se habilitan
               únicamente bajo invitación desde administración. Puedes seguir
               probando todas las funciones en el Modo Demo local o solicitar tu
@@ -343,7 +351,7 @@ export function AppShell({
               <Link
                 href="/login"
                 onClick={() => setAccesoModalOpen(false)}
-                className="flex-1 h-10 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                className="flex-1 h-10 px-4 rounded-xl bg-slate-900 dark:bg-slate-800 hover:bg-slate-800 dark:hover:bg-slate-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
               >
                 <LogIn className="h-4 w-4" />
                 Ir a Iniciar sesión

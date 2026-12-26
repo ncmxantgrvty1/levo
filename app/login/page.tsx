@@ -73,8 +73,8 @@ export default function LoginPage() {
           </p>
         </div>
 
-        <div className="bg-white text-slate-900 rounded-2xl p-6 shadow-2xl border border-slate-200 space-y-5">
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100">
+        <div className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 rounded-2xl p-6 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-5">
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-slate-100 dark:bg-slate-800">
             <button
               type="button"
               onClick={() => {
@@ -83,8 +83,8 @@ export default function LoginPage() {
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
                 tab === "login"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
               }`}
             >
               Iniciar sesión
@@ -97,8 +97,8 @@ export default function LoginPage() {
               }}
               className={`py-2 rounded-lg text-xs font-semibold transition-colors ${
                 tab === "acceso"
-                  ? "bg-white text-slate-900 shadow-2xs"
-                  : "text-slate-500 hover:text-slate-800"
+                  ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                  : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"
               }`}
             >
               Solicitar acceso
@@ -106,7 +106,7 @@ export default function LoginPage() {
           </div>
 
           {!supabaseReady && (
-            <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs">
+            <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 text-amber-900 dark:text-amber-200 text-xs">
               Variables de Supabase no detectadas. Configura{" "}
               <code className="font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
               <code className="font-mono">NEXT_PUBLIC_SUPABASE_ANON_KEY</code>{" "}
@@ -117,7 +117,7 @@ export default function LoginPage() {
           {tab === "login" ? (
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Correo corporativo
                 </label>
                 <div className="relative">
@@ -128,13 +128,13 @@ export default function LoginPage() {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="residente@empresa.pe"
-                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Contraseña
                 </label>
                 <div className="relative">
@@ -146,13 +146,13 @@ export default function LoginPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="••••••••"
-                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500"
+                    className="w-full h-11 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
                   />
                 </div>
               </div>
 
               {error && (
-                <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs">
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
                   {error}
                 </div>
               )}
@@ -160,7 +160,7 @@ export default function LoginPage() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full h-11 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
+                className="w-full h-11 rounded-xl bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-50"
               >
                 {loading ? (
                   <>
@@ -177,12 +177,12 @@ export default function LoginPage() {
             </form>
           ) : (
             <div className="space-y-4">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <div className="flex items-center gap-2 text-slate-900 font-semibold text-sm">
-                  <ShieldCheck className="h-4 w-4 text-sky-600 shrink-0" />
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2">
+                <div className="flex items-center gap-2 text-slate-900 dark:text-white font-semibold text-sm">
+                  <ShieldCheck className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
                   <span>Acceso exclusivo bajo invitación</span>
                 </div>
-                <p className="text-xs text-slate-600 leading-relaxed">
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
                   El registro público está deshabilitado para proteger los planos
                   y registros reales de obra. Solicita el alta de tu cuenta al
                   administrador de proyecto o coordinación técnica.
@@ -200,19 +200,19 @@ export default function LoginPage() {
               <button
                 type="button"
                 onClick={() => setTab("login")}
-                className="w-full h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors"
+                className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
               >
                 Ya tengo cuenta · Iniciar sesión
               </button>
             </div>
           )}
 
-          <div className="pt-3 border-t border-slate-200">
+          <div className="pt-3 border-t border-slate-200 dark:border-slate-800">
             <Link
               href="/dashboard"
-              className="w-full h-10 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
+              className="w-full h-10 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-2 transition-colors"
             >
-              <Building2 className="h-4 w-4 text-sky-600" />
+              <Building2 className="h-4 w-4 text-sky-600 dark:text-sky-400" />
               Explorar panel demo sin iniciar sesión
             </Link>
           </div>
