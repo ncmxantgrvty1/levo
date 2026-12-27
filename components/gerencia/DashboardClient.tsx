@@ -325,7 +325,7 @@ export function DashboardClient({
               className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
             >
               <Plus className="h-4 w-4" />
-              + Nueva obra
+              Nueva obra
             </button>
 
             <Link
@@ -360,7 +360,7 @@ export function DashboardClient({
                 className="h-11 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
-                + Nueva obra
+                Nueva obra
               </button>
             </div>
           </section>

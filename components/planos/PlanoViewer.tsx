@@ -435,6 +435,8 @@ export function PlanoViewer({
                 ? dragState.posY
                 : clampPct(el.pos_y ?? 50);
 
+              const isCompactZoom = zoom < 0.65 && !isSelected && !isRelocating;
+
               return (
                 <button
                   key={el.id}
@@ -451,22 +453,34 @@ export function PlanoViewer({
                     left: `${leftPct}%`,
                     top: `${topPct}%`,
                   }}
+                  title={`${el.codigo} · ${meta.label}`}
                   aria-label={`${el.codigo} - ${meta.label}`}
-                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group flex items-center gap-1 px-2.5 py-1.5 rounded-full border-2 text-xs font-bold shadow-md transition-transform ${
+                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group flex items-center gap-1 rounded-full border-[1.5px] text-[9px] sm:text-[10px] font-semibold shadow-sm transition-transform ${
+                    isCompactZoom
+                      ? "h-3.5 w-3.5 p-0 justify-center hover:w-auto hover:h-auto hover:px-1.5 hover:py-0.5 hover:z-30"
+                      : "px-1.5 py-0.5"
+                  } ${
                     meta.markerClass
                   } ${
                     isRelocating
                       ? "scale-120 ring-4 ring-amber-400 cursor-grab active:cursor-grabbing z-30 touch-none"
                       : isSelected
-                      ? "scale-115 ring-4 ring-slate-900/25 dark:ring-white/40 z-20"
+                      ? "scale-110 ring-3 ring-slate-900/25 dark:ring-white/40 z-20"
                       : "hover:scale-105 active:scale-95 z-10"
                   }`}
                 >
-                  {isRelocating && <Move className="h-3 w-3 shrink-0" />}
-                  <span className="leading-none">{el.codigo}</span>
-                  {(el.estado === "observado" || el.dias_retraso > 0) && (
-                    <span className="h-2 w-2 rounded-full bg-white animate-ping" />
-                  )}
+                  {isRelocating && <Move className="h-2.5 w-2.5 shrink-0" />}
+                  <span
+                    className={`leading-none ${
+                      isCompactZoom ? "hidden group-hover:inline" : ""
+                    }`}
+                  >
+                    {el.codigo}
+                  </span>
+                  {!isCompactZoom &&
+                    (el.estado === "observado" || el.dias_retraso > 0) && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />
+                    )}
                 </button>
               );
             })}

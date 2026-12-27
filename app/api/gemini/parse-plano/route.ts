@@ -1,8 +1,118 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { tryCreateServerClient } from "@/lib/supabase/server";
 
 const MODEL_NAME =
   process.env.GEMINI_MODEL?.trim() || "gemini-3.5-flash-lite";
+
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const ALLOWED_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+const RATE_WINDOW_MS = 60 * 60 * 1000; // 1 hora
+const AUTH_LIMIT_PER_HOUR = 40;
+const DEMO_LIMIT_PER_HOUR = 5;
+
+interface RateLimitEntry {
+  count: number;
+  resetAt: number;
+}
+
+const rateLimitStore = new Map<string, RateLimitEntry>();
+
+function checkRateLimit(
+  key: string,
+  limit: number
+): { allowed: boolean; retryAfterSec: number; remaining: number } {
+  const now = Date.now();
+
+  if (rateLimitStore.size > 1000) {
+    for (const [k, entry] of rateLimitStore.entries()) {
+      if (entry.resetAt <= now) {
+        rateLimitStore.delete(k);
+      }
+    }
+  }
+
+  const existing = rateLimitStore.get(key);
+  if (!existing || existing.resetAt <= now) {
+    rateLimitStore.set(key, { count: 1, resetAt: now + RATE_WINDOW_MS });
+    return {
+      allowed: true,
+      retryAfterSec: Math.ceil(RATE_WINDOW_MS / 1000),
+      remaining: Math.max(0, limit - 1),
+    };
+  }
+
+  if (existing.count >= limit) {
+    return {
+      allowed: false,
+      retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+      remaining: 0,
+    };
+  }
+
+  existing.count += 1;
+  return {
+    allowed: true,
+    retryAfterSec: Math.max(1, Math.ceil((existing.resetAt - now) / 1000)),
+    remaining: Math.max(0, limit - existing.count),
+  };
+}
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = req.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+function isSameOriginRequest(req: NextRequest): boolean {
+  const expectedHost = (
+    req.headers.get("x-forwarded-host") ??
+    req.headers.get("host") ??
+    req.nextUrl.host
+  )
+    .split(",")[0]
+    ?.trim()
+    .toLowerCase();
+
+  if (!expectedHost) return false;
+
+  const origin = req.headers.get("origin");
+  if (origin) {
+    try {
+      return new URL(origin).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  const referer = req.headers.get("referer");
+  if (referer) {
+    try {
+      return new URL(referer).host.toLowerCase() === expectedHost;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+function normalizeMimeType(rawMime: string): string {
+  const lower = rawMime.trim().toLowerCase();
+  if (lower === "image/jpg") return "image/jpeg";
+  return lower;
+}
 
 interface ElementoSugerido {
   codigo: string;
@@ -86,6 +196,72 @@ function extractJsonFromText(text: string): { elementos: ElementoSugerido[] } {
 
 export async function POST(req: NextRequest) {
   try {
+    // 1. Autenticación opcional (sesión real vs. Modo Demo) y rate limiting
+    let userId: string | null = null;
+    let empresaId: string | null = null;
+
+    const supabase = await tryCreateServerClient();
+    if (supabase) {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+
+      if (user) {
+        userId = user.id;
+        const { data: perfil, error: perfilErr } = await supabase
+          .from("perfiles")
+          .select("empresa_id, rol")
+          .eq("id", user.id)
+          .maybeSingle();
+
+        if (perfilErr || !perfil?.empresa_id) {
+          return NextResponse.json(
+            { error: "Tu perfil no tiene una empresa asociada para usar IA." },
+            { status: 403 }
+          );
+        }
+
+        empresaId = String(perfil.empresa_id);
+      }
+    }
+
+    if (userId && empresaId) {
+      const rl = checkRateLimit(`empresa:${empresaId}`, AUTH_LIMIT_PER_HOUR);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          {
+            error: `Límite de análisis con IA alcanzado para tu empresa (${AUTH_LIMIT_PER_HOUR} por hora). Intenta nuevamente más tarde.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(rl.retryAfterSec) },
+          }
+        );
+      }
+    } else {
+      // Modo Demo: exigir mismo origen y aplicar límite estricto por IP
+      if (!isSameOriginRequest(req)) {
+        return NextResponse.json(
+          { error: "Origen no autorizado para solicitudes en Modo Demo." },
+          { status: 403 }
+        );
+      }
+
+      const ip = getClientIp(req);
+      const rl = checkRateLimit(`demo:${ip}`, DEMO_LIMIT_PER_HOUR);
+      if (!rl.allowed) {
+        return NextResponse.json(
+          {
+            error: `Límite de Modo Demo alcanzado (${DEMO_LIMIT_PER_HOUR} análisis por hora). Inicia sesión para obtener mayor cuota.`,
+          },
+          {
+            status: 429,
+            headers: { "Retry-After": String(rl.retryAfterSec) },
+          }
+        );
+      }
+    }
+
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -103,9 +279,9 @@ export async function POST(req: NextRequest) {
       const formData = await req.formData();
       texto = String(
         formData.get("texto") ??
-        formData.get("text") ??
-        formData.get("notas") ??
-        ""
+          formData.get("text") ??
+          formData.get("notas") ??
+          ""
       ).trim();
 
       const rawCuadro = formData.get("cuadro");
@@ -149,11 +325,32 @@ export async function POST(req: NextRequest) {
     > = [];
 
     if (file) {
+      if (file.size > MAX_FILE_BYTES) {
+        return NextResponse.json(
+          {
+            error:
+              "El archivo supera el tamaño máximo permitido de 10 MB.",
+          },
+          { status: 413 }
+        );
+      }
+
+      const mimeType = normalizeMimeType(file.type || "");
+      if (!ALLOWED_MIME_TYPES.has(mimeType)) {
+        return NextResponse.json(
+          {
+            error:
+              "Formato de archivo no permitido. Usa PDF, PNG, JPEG o WEBP.",
+          },
+          { status: 415 }
+        );
+      }
+
       const buffer = Buffer.from(await file.arrayBuffer());
       contents.push({
         inlineData: {
           data: buffer.toString("base64"),
-          mimeType: file.type || "image/jpeg",
+          mimeType,
         },
       });
     }

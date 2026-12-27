@@ -8,7 +8,7 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "levo | Control de Vidrio y Aluminio en Obra",
+  title: "Levo | Control de Vidrio y Aluminio en Obra",
   description:
     "Plataforma móvil y gerencial para seguimiento e instalación de ventanas, mamparas, puertas y muros cortina.",
 };

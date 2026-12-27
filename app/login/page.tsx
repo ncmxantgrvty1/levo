@@ -1,13 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   Building2,
   KeyRound,
-  Layers,
   Loader2,
   Lock,
   Mail,
@@ -64,10 +64,17 @@ export default function LoginPage() {
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col justify-center items-center p-4">
       <div className="w-full max-w-md space-y-6">
         <div className="text-center space-y-2">
-          <div className="inline-flex h-12 w-12 rounded-2xl bg-sky-500/15 border border-sky-400/30 items-center justify-center text-sky-400 mx-auto">
-            <Layers className="h-6 w-6" />
+          <div className="inline-flex h-14 w-14 rounded-2xl bg-slate-900 border border-slate-800 overflow-hidden items-center justify-center mx-auto shadow-lg">
+            <Image
+              src="/images/levo-isotipo.png"
+              alt="Levo"
+              width={56}
+              height={56}
+              className="h-full w-full object-cover"
+              priority
+            />
           </div>
-          <h1 className="text-2xl font-bold tracking-tight text-white">levo</h1>
+          <h1 className="text-2xl font-bold tracking-tight text-white">Levo</h1>
           <p className="text-sm text-slate-400">
             Control de instalación de vidrio y aluminio en obra y gerencia
           </p>

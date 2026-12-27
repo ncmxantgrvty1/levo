@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -9,7 +10,6 @@ import {
   Building2,
   ClipboardList,
   KeyRound,
-  Layers,
   LayoutDashboard,
   LogIn,
   LogOut,
@@ -188,12 +188,19 @@ export function AppShell({
       <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 bg-slate-900 dark:bg-slate-900/95 text-slate-100 border-r border-slate-800 z-30">
         <div className="flex items-center gap-3 px-5 h-16 border-b border-slate-800 shrink-0">
           <Link href="/dashboard" className="flex items-center gap-3">
-            <div className="h-9 w-9 rounded-xl bg-sky-500/15 border border-sky-400/30 flex items-center justify-center text-sky-400">
-              <Layers className="h-5 w-5" />
+            <div className="h-9 w-9 rounded-lg bg-slate-950 border border-slate-700/80 overflow-hidden shrink-0">
+              <Image
+                src="/images/levo-isotipo.png"
+                alt="Levo"
+                width={36}
+                height={36}
+                className="h-full w-full object-cover"
+                priority
+              />
             </div>
             <div>
               <span className="text-lg font-bold tracking-tight text-white">
-                levo
+                Levo
               </span>
               <p className="text-[11px] text-slate-400 leading-none">
                 Vidrio &amp; Aluminio
@@ -322,11 +329,18 @@ export function AppShell({
       {/* Top Header Mobile / Tablet */}
       <header className="md:hidden sticky top-0 z-30 bg-slate-900 text-white border-b border-slate-800 px-4 h-14 flex items-center justify-between">
         <Link href="/dashboard" className="flex items-center gap-2.5 min-w-0">
-          <div className="h-8 w-8 rounded-lg bg-sky-500/20 border border-sky-400/30 flex items-center justify-center text-sky-400 shrink-0">
-            <Layers className="h-4 w-4" />
+          <div className="h-8 w-8 rounded-lg bg-slate-950 border border-slate-700/80 overflow-hidden shrink-0">
+            <Image
+              src="/images/levo-isotipo.png"
+              alt="Levo"
+              width={32}
+              height={32}
+              className="h-full w-full object-cover"
+              priority
+            />
           </div>
           <div className="leading-tight min-w-0">
-            <span className="font-bold text-base tracking-tight">levo</span>
+            <span className="font-bold text-base tracking-tight">Levo</span>
             {title && (
               <p className="text-[11px] text-slate-300 truncate max-w-[190px]">
                 {title}

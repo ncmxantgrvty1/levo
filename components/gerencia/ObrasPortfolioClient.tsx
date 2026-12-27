@@ -260,14 +260,14 @@ export function ObrasPortfolioClient({
                 className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
               >
                 <Plus className="h-4 w-4" />
-                + Nueva obra
+                Nueva obra
               </button>
             </div>
           </div>
 
           {/* Pestañas por estado de obra + filtros de riesgo */}
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {TABS.map((tab) => {
                 const count = getTabCount(tab.value);
                 const active = activeTab === tab.value;
@@ -276,7 +276,7 @@ export function ObrasPortfolioClient({
                     key={tab.value}
                     type="button"
                     onClick={() => setActiveTab(tab.value)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
+                    className={`px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 border transition-colors ${
                       active
                         ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
                         : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
@@ -288,7 +288,7 @@ export function ObrasPortfolioClient({
               })}
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar shrink-0">
               <button
                 type="button"
                 onClick={() =>
@@ -296,7 +296,7 @@ export function ObrasPortfolioClient({
                     prev === "retrasadas" ? "todas" : "retrasadas"
                   )
                 }
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
                   riskFilter === "retrasadas"
                     ? "bg-rose-600 text-white border-rose-600"
                     : "bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800"
@@ -311,7 +311,7 @@ export function ObrasPortfolioClient({
                     prev === "por_vencer" ? "todas" : "por_vencer"
                   )
                 }
-                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-colors ${
+                className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
                   riskFilter === "por_vencer"
                     ? "bg-amber-500 text-slate-950 border-amber-500"
                     : "bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border-amber-200 dark:border-amber-800"
