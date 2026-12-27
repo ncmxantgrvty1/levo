@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowUpRight,
   ClipboardList,
   Clock,
@@ -13,6 +14,7 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
+import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
 import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
 import { DEMO_UPDATED_EVENT, loadDemoState } from "@/lib/demo/demo-store";
 import {
@@ -21,17 +23,21 @@ import {
   type Elemento,
   type EstadoElemento,
   type HistorialElemento,
+  type Incidencia,
   type PerfilUsuario,
   type Personal,
+  type Plano,
   type Proyecto,
 } from "@/lib/types/levo";
 
 interface SeguimientoClientProps {
   initialProyectos: Proyecto[];
+  initialPlanos?: Plano[];
   initialElementos: Elemento[];
   initialHistorial?: HistorialElemento[];
   initialPersonal?: Personal[];
   initialAsignaciones?: AsignacionPersonal[];
+  initialIncidencias?: Incidencia[];
   initialFilter?: "todos" | "retrasos" | EstadoElemento;
   isDemoMode: boolean;
   userEmail: string | null;
@@ -40,14 +46,16 @@ interface SeguimientoClientProps {
   subtitle?: string;
 }
 
-type SeguimientoTab = "elementos" | "bitacora" | "cuadrillas";
+type SeguimientoTab = "elementos" | "incidencias" | "bitacora" | "cuadrillas";
 
 export function SeguimientoClient({
   initialProyectos,
+  initialPlanos = [],
   initialElementos,
   initialHistorial = [],
   initialPersonal = [],
   initialAsignaciones = [],
+  initialIncidencias = [],
   initialFilter = "todos",
   isDemoMode,
   userEmail,
@@ -57,6 +65,7 @@ export function SeguimientoClient({
 }: SeguimientoClientProps) {
   const [activeTab, setActiveTab] = useState<SeguimientoTab>("elementos");
   const [proyectos, setProyectos] = useState<Proyecto[]>(initialProyectos);
+  const [planos, setPlanos] = useState<Plano[]>(initialPlanos);
   const [elementos, setElementos] = useState<Elemento[]>(initialElementos);
   const [historial, setHistorial] =
     useState<HistorialElemento[]>(initialHistorial);
@@ -64,6 +73,8 @@ export function SeguimientoClient({
     useState<Personal[]>(initialPersonal);
   const [asignacionesList, setAsignacionesList] =
     useState<AsignacionPersonal[]>(initialAsignaciones);
+  const [incidencias, setIncidencias] =
+    useState<Incidencia[]>(initialIncidencias);
   const [logSearch, setLogSearch] = useState("");
 
   useEffect(() => {
@@ -72,10 +83,12 @@ export function SeguimientoClient({
     const syncFromDemo = () => {
       const state = loadDemoState();
       setProyectos(state.proyectos);
+      setPlanos(state.planos);
       setElementos(state.elementos);
       setHistorial(state.historial);
       setPersonalList(state.personal);
       setAsignacionesList(state.asignaciones);
+      setIncidencias(state.incidencias);
     };
 
     syncFromDemo();
@@ -124,6 +137,14 @@ export function SeguimientoClient({
               label: "Elementos y Retrasos",
               icon: ClipboardList,
               count: elementos.length,
+            },
+            {
+              key: "incidencias" as const,
+              label: "Incidencias y Reposiciones",
+              icon: AlertTriangle,
+              count: incidencias.filter(
+                (i) => i.estado === "abierta" || i.estado === "en_gestion"
+              ).length,
             },
             {
               key: "bitacora" as const,
@@ -177,6 +198,28 @@ export function SeguimientoClient({
               initialFilter={initialFilter}
             />
           </div>
+        )}
+
+        {activeTab === "incidencias" && (
+          <IncidenciasManager
+            incidencias={incidencias}
+            proyectos={proyectos}
+            planos={planos}
+            elementos={elementos}
+            personal={personalList}
+            isDemoMode={isDemoMode}
+            onIncidenciaCreated={(inc) =>
+              setIncidencias((prev) => [inc, ...prev])
+            }
+            onIncidenciaUpdated={(inc) =>
+              setIncidencias((prev) =>
+                prev.map((item) => (item.id === inc.id ? inc : item))
+              )
+            }
+            onIncidenciaDeleted={(id) =>
+              setIncidencias((prev) => prev.filter((item) => item.id !== id))
+            }
+          />
         )}
 
         {activeTab === "bitacora" && (

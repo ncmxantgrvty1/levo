@@ -1,14 +1,14 @@
 import Link from "next/link";
 import { ShieldAlert } from "lucide-react";
+import { AdministracionClient } from "@/components/gerencia/AdministracionClient";
 import { AppShell } from "@/components/layout/AppShell";
-import { ComingSoonModule } from "@/components/layout/ComingSoonModule";
 import { getRolLabel, isAdminRole, normalizeRol } from "@/lib/auth/roles";
-import { fetchDashboardData } from "@/lib/supabase/queries";
+import { fetchAdministracionData } from "@/lib/supabase/queries";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdministracionPage() {
-  const data = await fetchDashboardData();
+  const data = await fetchAdministracionData();
   const rol = normalizeRol(data.perfil?.rol, data.isDemoMode);
 
   if (!isAdminRole(rol)) {
@@ -44,25 +44,10 @@ export default async function AdministracionPage() {
   }
 
   return (
-    <ComingSoonModule
-      title="Administración"
-      subtitle="Configuración empresarial, usuarios, roles e invitaciones"
-      olaLabel="Ola 3"
-      description={
-        data.perfil?.empresa?.nombre
-          ? `Gestiona la configuración de ${data.perfil.empresa.nombre}${
-              data.perfil.empresa.plan
-                ? ` (Plan ${data.perfil.empresa.plan})`
-                : ""
-            }, invitaciones de equipo, roles de acceso y parámetros de suscripción.`
-          : "Gestiona los datos de tu empresa, invitaciones de usuarios, matriz de permisos por rol, seguridad y suscripción multiempresa."
-      }
-      capabilities={[
-        "Datos generales y branding de la empresa",
-        "Gestión de usuarios activos y asignación de roles",
-        "Invitaciones seguras por correo (solo administradores)",
-        "Control de plan, límites y facturación",
-      ]}
+    <AdministracionClient
+      initialEmpresa={data.empresa}
+      initialUsuarios={data.usuarios}
+      counts={data.counts}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}
       perfil={data.perfil}

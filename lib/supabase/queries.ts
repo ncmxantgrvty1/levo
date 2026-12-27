@@ -4,10 +4,14 @@ import {
   MOCK_CLIENTES,
   MOCK_CLIENTE_CONTACTOS,
   MOCK_ELEMENTOS,
+  MOCK_EMPRESA_DEMO,
   MOCK_HISTORIAL,
+  MOCK_INCIDENCIAS,
   MOCK_PERSONAL,
   MOCK_PLANOS,
+  MOCK_PLANOS_VERSIONES,
   MOCK_PROYECTOS,
+  MOCK_USUARIOS_DEMO,
 } from "@/lib/data/mock-data";
 import { tryCreateServerClient } from "@/lib/supabase/server";
 import type {
@@ -15,22 +19,28 @@ import type {
   Cliente,
   ClienteContacto,
   Elemento,
+  EmpresaInfo,
+  EmpresaUsuarioPerfil,
   HistorialElemento,
+  Incidencia,
   PerfilDisponible,
   PerfilUsuario,
   Personal,
   Plano,
+  PlanoVersion,
   Proyecto,
 } from "@/lib/types/levo";
 
 export interface DashboardDataResult {
   proyectos: Proyecto[];
   planos: Plano[];
+  planosVersiones: PlanoVersion[];
   elementos: Elemento[];
   historial: HistorialElemento[];
   clientes: Cliente[];
   personal: Personal[];
   asignaciones: AsignacionPersonal[];
+  incidencias: Incidencia[];
   isDemoMode: boolean;
   userEmail: string | null;
   perfil: PerfilUsuario | null;
@@ -39,11 +49,28 @@ export interface DashboardDataResult {
 export interface ObraDetailResult {
   proyecto: Proyecto | null;
   planos: Plano[];
+  planosVersiones: PlanoVersion[];
   elementos: Elemento[];
   historial: HistorialElemento[];
   clientes: Cliente[];
   personal: Personal[];
   asignaciones: AsignacionPersonal[];
+  incidencias: Incidencia[];
+  isDemoMode: boolean;
+  userEmail: string | null;
+  perfil: PerfilUsuario | null;
+}
+
+export interface AdministracionDataResult {
+  empresa: EmpresaInfo | null;
+  usuarios: EmpresaUsuarioPerfil[];
+  counts: {
+    obras: number;
+    obrasActivas: number;
+    elementos: number;
+    planos: number;
+    incidenciasAbiertas: number;
+  };
   isDemoMode: boolean;
   userEmail: string | null;
   perfil: PerfilUsuario | null;
@@ -84,22 +111,53 @@ async function fetchUserPerfil(
   userId: string
 ): Promise<PerfilUsuario | null> {
   try {
-    const { data: perfil, error } = await supabase
+    let { data: perfil, error } = await supabase
       .from("perfiles")
-      .select("nombre_completo, rol, empresas ( id, nombre, plan )")
+      .select(
+        "id, nombre_completo, rol, empresas ( id, nombre, plan, ruc, direccion, telefono, email_contacto )"
+      )
       .eq("id", userId)
       .single();
+
+    if (error) {
+      const fallbackRes = await supabase
+        .from("perfiles")
+        .select(
+          "id, nombre_completo, rol, empresas ( id, nombre, plan, direccion, telefono, email_contacto )"
+        )
+        .eq("id", userId)
+        .single();
+      perfil = fallbackRes.data as typeof perfil;
+      error = fallbackRes.error;
+    }
 
     if (error || !perfil) {
       return null;
     }
 
     const row = perfil as {
+      id?: string;
       nombre_completo?: string | null;
       rol?: string | null;
       empresas?:
-        | { id?: string; nombre?: string | null; plan?: string | null }
-        | Array<{ id?: string; nombre?: string | null; plan?: string | null }>
+        | {
+            id?: string;
+            nombre?: string | null;
+            plan?: string | null;
+            ruc?: string | null;
+            direccion?: string | null;
+            telefono?: string | null;
+            email_contacto?: string | null;
+          }
+        | Array<{
+            id?: string;
+            nombre?: string | null;
+            plan?: string | null;
+            ruc?: string | null;
+            direccion?: string | null;
+            telefono?: string | null;
+            email_contacto?: string | null;
+          }>
         | null;
     };
 
@@ -108,6 +166,7 @@ async function fetchUserPerfil(
       : row.empresas;
 
     return {
+      id: row.id ?? userId,
       nombre_completo: row.nombre_completo ?? null,
       rol: row.rol ?? null,
       empresa:
@@ -116,6 +175,10 @@ async function fetchUserPerfil(
               id: rawEmpresa.id,
               nombre: rawEmpresa.nombre,
               plan: rawEmpresa.plan ?? null,
+              ruc: rawEmpresa.ruc ?? null,
+              direccion: rawEmpresa.direccion ?? null,
+              telefono: rawEmpresa.telefono ?? null,
+              email_contacto: rawEmpresa.email_contacto ?? null,
             }
           : null,
     };
@@ -128,11 +191,13 @@ function getDemoDashboardFallback(): DashboardDataResult {
   return {
     proyectos: MOCK_PROYECTOS,
     planos: MOCK_PLANOS,
+    planosVersiones: MOCK_PLANOS_VERSIONES,
     elementos: MOCK_ELEMENTOS,
     historial: MOCK_HISTORIAL,
     clientes: MOCK_CLIENTES,
     personal: MOCK_PERSONAL,
     asignaciones: MOCK_ASIGNACIONES_PERSONAL,
+    incidencias: MOCK_INCIDENCIAS,
     isDemoMode: true,
     userEmail: null,
     perfil: null,
@@ -144,21 +209,30 @@ function getDemoObraFallback(proyectoId: string): ObraDetailResult {
     MOCK_PROYECTOS.find((p) => p.id === proyectoId) ?? MOCK_PROYECTOS[0] ?? null;
   const targetId = proyecto?.id ?? proyectoId;
   const planos = MOCK_PLANOS.filter((pl) => pl.proyecto_id === targetId);
+  const planoIds = new Set(planos.map((pl) => pl.id));
+  const planosVersiones = MOCK_PLANOS_VERSIONES.filter((pv) =>
+    planoIds.has(pv.plano_id)
+  );
   const elementos = MOCK_ELEMENTOS.filter((el) => el.proyecto_id === targetId);
   const elementIds = new Set(elementos.map((el) => el.id));
   const historial = MOCK_HISTORIAL.filter((h) => elementIds.has(h.elemento_id));
   const asignaciones = MOCK_ASIGNACIONES_PERSONAL.filter(
     (a) => a.proyecto_id === targetId
   );
+  const incidencias = MOCK_INCIDENCIAS.filter(
+    (inc) => inc.proyecto_id === targetId
+  );
 
   return {
     proyecto,
     planos,
+    planosVersiones,
     elementos,
     historial,
     clientes: MOCK_CLIENTES,
     personal: MOCK_PERSONAL,
     asignaciones,
+    incidencias,
     isDemoMode: true,
     userEmail: null,
     perfil: null,
@@ -184,11 +258,13 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
     const [
       { data: proyectosData, error: pErr },
       { data: planosData, error: plErr },
+      { data: versionesData, error: pvErr },
       { data: elementosData, error: eErr },
       { data: histData, error: hErr },
       { data: clientesData, error: cErr },
       { data: personalData, error: perErr },
       { data: asignacionesData, error: asigErr },
+      { data: incidenciasData, error: incErr },
       perfil,
     ] = await Promise.all([
       supabase
@@ -196,6 +272,10 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
         .select("*")
         .order("created_at", { ascending: false }),
       supabase.from("planos").select("*").order("piso", { ascending: true }),
+      supabase
+        .from("planos_versiones")
+        .select("*")
+        .order("version", { ascending: false }),
       supabase.from("elementos").select("*").order("codigo", { ascending: true }),
       supabase
         .from("historial_elementos")
@@ -214,6 +294,10 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
         .from("asignaciones_personal")
         .select("*")
         .order("created_at", { ascending: false }),
+      supabase
+        .from("incidencias")
+        .select("*")
+        .order("created_at", { ascending: false }),
       fetchUserPerfil(supabase, user.id),
     ]);
 
@@ -221,11 +305,13 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
       return {
         proyectos: MOCK_PROYECTOS,
         planos: MOCK_PLANOS,
+        planosVersiones: MOCK_PLANOS_VERSIONES,
         elementos: MOCK_ELEMENTOS,
         historial: MOCK_HISTORIAL,
         clientes: MOCK_CLIENTES,
         personal: MOCK_PERSONAL,
         asignaciones: MOCK_ASIGNACIONES_PERSONAL,
+        incidencias: MOCK_INCIDENCIAS,
         isDemoMode: true,
         userEmail: user.email ?? null,
         perfil,
@@ -234,6 +320,9 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
 
     const proyectos = (proyectosData ?? []) as Proyecto[];
     const planos = plErr ? [] : ((planosData ?? []) as Plano[]);
+    const planosVersiones = pvErr
+      ? []
+      : ((versionesData ?? []) as PlanoVersion[]);
     const elementos = eErr ? [] : ((elementosData ?? []) as Elemento[]);
     const historial = hErr ? [] : ((histData ?? []) as HistorialElemento[]);
     const clientes = cErr ? [] : ((clientesData ?? []) as Cliente[]);
@@ -241,15 +330,18 @@ export async function fetchDashboardData(): Promise<DashboardDataResult> {
     const asignaciones = asigErr
       ? []
       : ((asignacionesData ?? []) as AsignacionPersonal[]);
+    const incidencias = incErr ? [] : ((incidenciasData ?? []) as Incidencia[]);
 
     return {
       proyectos,
       planos,
+      planosVersiones,
       elementos,
       historial,
       clientes,
       personal,
       asignaciones,
+      incidencias,
       isDemoMode: false,
       userEmail: user.email ?? null,
       perfil,
@@ -294,11 +386,13 @@ export async function fetchObraDetail(
       return {
         proyecto: null,
         planos: [],
+        planosVersiones: [],
         elementos: [],
         historial: [],
         clientes: [],
         personal: [],
         asignaciones: [],
+        incidencias: [],
         isDemoMode: false,
         userEmail: user.email ?? null,
         perfil,
@@ -311,6 +405,7 @@ export async function fetchObraDetail(
       { data: clientesData, error: cErr },
       { data: personalData, error: perErr },
       { data: asignacionesData, error: asigErr },
+      { data: incidenciasData, error: incErr },
     ] = await Promise.all([
       supabase
         .from("planos")
@@ -335,7 +430,26 @@ export async function fetchObraDetail(
         .select("*")
         .eq("proyecto_id", proyectoId)
         .order("created_at", { ascending: false }),
+      supabase
+        .from("incidencias")
+        .select("*")
+        .eq("proyecto_id", proyectoId)
+        .order("created_at", { ascending: false }),
     ]);
+
+    const planos = (planosData ?? []) as Plano[];
+    const planoIds = planos.map((pl) => pl.id);
+    let planosVersiones: PlanoVersion[] = [];
+    if (planoIds.length > 0) {
+      const { data: versData, error: versErr } = await supabase
+        .from("planos_versiones")
+        .select("*")
+        .in("plano_id", planoIds)
+        .order("version", { ascending: false });
+      if (!versErr) {
+        planosVersiones = (versData ?? []) as PlanoVersion[];
+      }
+    }
 
     const elementos = (elementosData ?? []) as Elemento[];
     const elementIds = elementos.map((e) => e.id);
@@ -354,7 +468,8 @@ export async function fetchObraDetail(
 
     return {
       proyecto: proyectoData as Proyecto,
-      planos: (planosData ?? []) as Plano[],
+      planos,
+      planosVersiones,
       elementos,
       historial,
       clientes: cErr ? [] : ((clientesData ?? []) as Cliente[]),
@@ -362,6 +477,7 @@ export async function fetchObraDetail(
       asignaciones: asigErr
         ? []
         : ((asignacionesData ?? []) as AsignacionPersonal[]),
+      incidencias: incErr ? [] : ((incidenciasData ?? []) as Incidencia[]),
       isDemoMode: false,
       userEmail: user.email ?? null,
       perfil,
@@ -424,6 +540,82 @@ export async function fetchClientesData(): Promise<ClientesDataResult> {
       contactos: ccErr ? [] : ((contactosData ?? []) as ClienteContacto[]),
       proyectos: pErr ? [] : ((proyectosData ?? []) as Proyecto[]),
       elementos: eErr ? [] : ((elementosData ?? []) as Elemento[]),
+      isDemoMode: false,
+      userEmail: user.email ?? null,
+      perfil,
+    };
+  } catch {
+    return demoFallback;
+  }
+}
+
+export async function fetchAdministracionData(): Promise<AdministracionDataResult> {
+  const demoFallback: AdministracionDataResult = {
+    empresa: MOCK_EMPRESA_DEMO,
+    usuarios: MOCK_USUARIOS_DEMO,
+    counts: {
+      obras: MOCK_PROYECTOS.length,
+      obrasActivas: MOCK_PROYECTOS.filter((p) => p.estado === "en_ejecucion")
+        .length,
+      elementos: MOCK_ELEMENTOS.length,
+      planos: MOCK_PLANOS.length,
+      incidenciasAbiertas: MOCK_INCIDENCIAS.filter(
+        (i) => i.estado === "abierta" || i.estado === "en_gestion"
+      ).length,
+    },
+    isDemoMode: true,
+    userEmail: null,
+    perfil: null,
+  };
+
+  const supabase = await tryCreateServerClient();
+  if (!supabase) return demoFallback;
+
+  try {
+    const {
+      data: { user },
+    } = await supabase.auth.getUser();
+
+    if (!user) return demoFallback;
+
+    const perfil = await fetchUserPerfil(supabase, user.id);
+
+    const [
+      { data: perfilesData },
+      { data: proyectosData },
+      { count: elementosCount },
+      { count: planosCount },
+      { count: incidenciasAbiertasCount },
+    ] = await Promise.all([
+      supabase
+        .from("perfiles")
+        .select("id, nombre_completo, rol, created_at")
+        .order("created_at", { ascending: true }),
+      supabase.from("proyectos").select("id, estado"),
+      supabase.from("elementos").select("id", { count: "exact", head: true }),
+      supabase.from("planos").select("id", { count: "exact", head: true }),
+      supabase
+        .from("incidencias")
+        .select("id", { count: "exact", head: true })
+        .in("estado", ["abierta", "en_gestion"]),
+    ]);
+
+    const proyectosRows = (proyectosData ?? []) as Array<{
+      id: string;
+      estado: string;
+    }>;
+
+    return {
+      empresa: perfil?.empresa ?? null,
+      usuarios: (perfilesData ?? []) as EmpresaUsuarioPerfil[],
+      counts: {
+        obras: proyectosRows.length,
+        obrasActivas: proyectosRows.filter((p) => p.estado === "en_ejecucion")
+          .length,
+        elementos: elementosCount ?? 0,
+        planos: planosCount ?? 0,
+        incidenciasAbiertas: incidenciasAbiertasCount ?? 0,
+      },
       isDemoMode: false,
       userEmail: user.email ?? null,
       perfil,

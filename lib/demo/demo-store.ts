@@ -3,10 +3,14 @@ import {
   MOCK_CLIENTES,
   MOCK_CLIENTE_CONTACTOS,
   MOCK_ELEMENTOS,
+  MOCK_EMPRESA_DEMO,
   MOCK_HISTORIAL,
+  MOCK_INCIDENCIAS,
   MOCK_PERSONAL,
   MOCK_PLANOS,
+  MOCK_PLANOS_VERSIONES,
   MOCK_PROYECTOS,
+  MOCK_USUARIOS_DEMO,
 } from "@/lib/data/mock-data";
 import {
   detectPlanoArchivoTipo,
@@ -21,16 +25,23 @@ import {
   type Cliente,
   type ClienteContacto,
   type Elemento,
+  type EmpresaInfo,
+  type EmpresaUsuarioPerfil,
   type EstadoCliente,
   type EstadoElemento,
+  type EstadoIncidencia,
   type EstadoProyecto,
   type HistorialElemento,
+  type Incidencia,
   type Personal,
   type Plano,
+  type PlanoVersion,
   type Proyecto,
+  type SeveridadIncidencia,
   type TipoArchivoPlano,
   type TipoDocumentoCliente,
   type TipoElemento,
+  type TipoIncidencia,
   type TipoPersonaCliente,
   type VinculoPersonal,
 } from "@/lib/types/levo";
@@ -43,24 +54,32 @@ const MAX_INLINE_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB para persistencia se
 export interface DemoState {
   proyectos: Proyecto[];
   planos: Plano[];
+  planosVersiones: PlanoVersion[];
   elementos: Elemento[];
   historial: HistorialElemento[];
   clientes: Cliente[];
   clienteContactos: ClienteContacto[];
   personal: Personal[];
   asignaciones: AsignacionPersonal[];
+  incidencias: Incidencia[];
+  empresaDemo: EmpresaInfo;
+  usuariosDemo: EmpresaUsuarioPerfil[];
 }
 
 function getInitialDemoState(): DemoState {
   return {
     proyectos: MOCK_PROYECTOS.map((p) => ({ ...p })),
     planos: MOCK_PLANOS.map((pl) => ({ ...pl })),
+    planosVersiones: MOCK_PLANOS_VERSIONES.map((pv) => ({ ...pv })),
     elementos: MOCK_ELEMENTOS.map((el) => ({ ...el })),
     historial: MOCK_HISTORIAL.map((h) => ({ ...h })),
     clientes: MOCK_CLIENTES.map((c) => ({ ...c })),
     clienteContactos: MOCK_CLIENTE_CONTACTOS.map((cc) => ({ ...cc })),
     personal: MOCK_PERSONAL.map((per) => ({ ...per })),
     asignaciones: MOCK_ASIGNACIONES_PERSONAL.map((a) => ({ ...a })),
+    incidencias: MOCK_INCIDENCIAS.map((inc) => ({ ...inc })),
+    empresaDemo: { ...MOCK_EMPRESA_DEMO },
+    usuariosDemo: MOCK_USUARIOS_DEMO.map((u) => ({ ...u })),
   };
 }
 
@@ -101,11 +120,18 @@ export function loadDemoState(): DemoState {
       !Array.isArray(parsed.clientes) ||
       !Array.isArray(parsed.clienteContactos) ||
       !Array.isArray(parsed.personal) ||
-      !Array.isArray(parsed.asignaciones);
+      !Array.isArray(parsed.asignaciones) ||
+      !Array.isArray(parsed.planosVersiones) ||
+      !Array.isArray(parsed.incidencias) ||
+      !parsed.empresaDemo ||
+      !Array.isArray(parsed.usuariosDemo);
 
     const normalized: DemoState = {
       proyectos: parsed.proyectos,
       planos: parsed.planos,
+      planosVersiones: Array.isArray(parsed.planosVersiones)
+        ? parsed.planosVersiones
+        : fallback.planosVersiones,
       elementos: parsed.elementos,
       historial: parsed.historial,
       clientes: Array.isArray(parsed.clientes)
@@ -120,6 +146,15 @@ export function loadDemoState(): DemoState {
       asignaciones: Array.isArray(parsed.asignaciones)
         ? parsed.asignaciones
         : fallback.asignaciones,
+      incidencias: Array.isArray(parsed.incidencias)
+        ? parsed.incidencias
+        : fallback.incidencias,
+      empresaDemo: parsed.empresaDemo
+        ? parsed.empresaDemo
+        : fallback.empresaDemo,
+      usuariosDemo: Array.isArray(parsed.usuariosDemo)
+        ? parsed.usuariosDemo
+        : fallback.usuariosDemo,
     };
 
     if (needsBackfill) {
@@ -292,11 +327,42 @@ export function updatePlanoArchivo(
     archivo_tipo: TipoArchivoPlano;
     ancho_px?: number | null;
     alto_px?: number | null;
+    nombre_archivo?: string | null;
+    motivo_cambio?: string | null;
   }
-): Plano | null {
+): { plano: Plano; nuevaVersion: PlanoVersion | null } | null {
   const state = loadDemoState();
   const target = state.planos.find((p) => p.id === planoId);
   if (!target) return null;
+
+  const nowIso = new Date().toISOString();
+  let nuevaVersion: PlanoVersion | null = null;
+  let nextVersiones = state.planosVersiones;
+
+  // Archivar la URL anterior antes de reemplazarla
+  if (target.archivo_url && target.archivo_url !== patch.archivo_url) {
+    const existingForPlano = state.planosVersiones.filter(
+      (v) => v.plano_id === planoId
+    );
+    const maxVersion = existingForPlano.reduce(
+      (max, v) => (v.version > max ? v.version : max),
+      0
+    );
+
+    nuevaVersion = {
+      id:
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `demo-pv-${Date.now()}`,
+      plano_id: planoId,
+      version: maxVersion + 1,
+      archivo_url: target.archivo_url,
+      nombre_archivo: patch.nombre_archivo ?? `${target.piso} · ${target.nombre}`,
+      motivo_cambio: patch.motivo_cambio?.trim() || null,
+      created_at: nowIso,
+    };
+    nextVersiones = [nuevaVersion, ...state.planosVersiones];
+  }
 
   const updated: Plano = {
     ...target,
@@ -304,15 +370,16 @@ export function updatePlanoArchivo(
     archivo_tipo: patch.archivo_tipo,
     ancho_px: patch.ancho_px !== undefined ? patch.ancho_px : target.ancho_px,
     alto_px: patch.alto_px !== undefined ? patch.alto_px : target.alto_px,
-    updated_at: new Date().toISOString(),
+    updated_at: nowIso,
   };
 
   saveDemoState({
     ...state,
     planos: state.planos.map((p) => (p.id === planoId ? updated : p)),
+    planosVersiones: nextVersiones,
   });
 
-  return updated;
+  return { plano: updated, nuevaVersion };
 }
 
 export interface CreateDemoElementoInput {
@@ -828,4 +895,152 @@ export function deleteDemoAsignacion(asignacionId: string): boolean {
     asignaciones: state.asignaciones.filter((a) => a.id !== asignacionId),
   });
   return true;
+}
+
+// ---------------------------------------------------------------------------
+// CRUD Local: Incidencias y Reposiciones
+// ---------------------------------------------------------------------------
+export interface DemoIncidenciaInput {
+  proyecto_id: string;
+  plano_id?: string | null;
+  elemento_id?: string | null;
+  tipo: TipoIncidencia;
+  severidad: SeveridadIncidencia;
+  estado: EstadoIncidencia;
+  titulo: string;
+  descripcion?: string | null;
+  responsable_id?: string | null;
+  evidencia_url?: string | null;
+  fecha_compromiso?: string | null;
+}
+
+export function createDemoIncidencia(input: DemoIncidenciaInput): Incidencia {
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const nueva: Incidencia = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-inc-${Date.now()}`,
+    proyecto_id: input.proyecto_id,
+    plano_id: input.plano_id || null,
+    elemento_id: input.elemento_id || null,
+    tipo: input.tipo,
+    severidad: input.severidad,
+    estado: input.estado,
+    titulo: input.titulo.trim(),
+    descripcion: input.descripcion?.trim() || null,
+    responsable_id: input.responsable_id || null,
+    evidencia_url: input.evidencia_url || null,
+    fecha_compromiso: input.fecha_compromiso || null,
+    created_at: nowIso,
+    updated_at: nowIso,
+  };
+
+  saveDemoState({
+    ...state,
+    incidencias: [nueva, ...state.incidencias],
+  });
+  return nueva;
+}
+
+export function updateDemoIncidencia(
+  incidenciaId: string,
+  patch: Partial<DemoIncidenciaInput>
+): Incidencia | null {
+  const state = loadDemoState();
+  const current = state.incidencias.find((i) => i.id === incidenciaId);
+  if (!current) return null;
+
+  const updated: Incidencia = {
+    ...current,
+    ...patch,
+    titulo:
+      patch.titulo !== undefined ? patch.titulo.trim() : current.titulo,
+    updated_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    incidencias: state.incidencias.map((i) =>
+      i.id === incidenciaId ? updated : i
+    ),
+  });
+  return updated;
+}
+
+export function deleteDemoIncidencia(incidenciaId: string): boolean {
+  const state = loadDemoState();
+  if (!state.incidencias.some((i) => i.id === incidenciaId)) return false;
+
+  saveDemoState({
+    ...state,
+    incidencias: state.incidencias.filter((i) => i.id !== incidenciaId),
+  });
+  return true;
+}
+
+// ---------------------------------------------------------------------------
+// CRUD Local: Administración de Empresa y Usuarios (Modo Demo)
+// ---------------------------------------------------------------------------
+export function updateDemoEmpresa(patch: {
+  nombre?: string;
+  ruc?: string | null;
+  direccion?: string | null;
+  telefono?: string | null;
+  email_contacto?: string | null;
+}): EmpresaInfo {
+  const state = loadDemoState();
+  const updated: EmpresaInfo = {
+    ...state.empresaDemo,
+    ...patch,
+    nombre: patch.nombre?.trim() || state.empresaDemo.nombre,
+  };
+  saveDemoState({
+    ...state,
+    empresaDemo: updated,
+  });
+  return updated;
+}
+
+export function createDemoUsuario(input: {
+  nombre_completo: string;
+  email: string;
+  rol: string;
+}): EmpresaUsuarioPerfil {
+  const state = loadDemoState();
+  const nuevo: EmpresaUsuarioPerfil = {
+    id:
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `demo-usr-${Date.now()}`,
+    nombre_completo: input.nombre_completo.trim(),
+    email: input.email.trim(),
+    rol: input.rol,
+    created_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    usuariosDemo: [nuevo, ...state.usuariosDemo],
+  });
+  return nuevo;
+}
+
+export function updateDemoUsuarioRol(
+  userId: string,
+  rol: string
+): EmpresaUsuarioPerfil | null {
+  const state = loadDemoState();
+  const current = state.usuariosDemo.find((u) => u.id === userId);
+  if (!current) return null;
+
+  const updated: EmpresaUsuarioPerfil = { ...current, rol };
+  saveDemoState({
+    ...state,
+    usuariosDemo: state.usuariosDemo.map((u) =>
+      u.id === userId ? updated : u
+    ),
+  });
+  return updated;
 }

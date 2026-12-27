@@ -19,6 +19,7 @@ import {
   updatePlanoArchivo as updateDemoPlanoArchivo,
 } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import { archivePreviousPlanoVersion } from "@/lib/supabase/plano-versiones";
 import {
   isImageFile,
   readImageDimensions,
@@ -30,6 +31,7 @@ import {
   type GeminiElementoSugerido,
   type ParsePlanoResponse,
   type Plano,
+  type PlanoVersion,
   type TipoElemento,
 } from "@/lib/types/levo";
 
@@ -37,6 +39,7 @@ interface GeminiPlanoImporterProps {
   isOpen: boolean;
   proyectoId: string;
   planoId?: string | null;
+  currentPlano?: Plano | null;
   defaultPiso?: string;
   defaultDepartamento?: string;
   departamentosDisponibles?: string[];
@@ -47,6 +50,7 @@ interface GeminiPlanoImporterProps {
     overridePlanoId?: string
   ) => Promise<void>;
   onPlanoUpdated?: (plano: Plano) => void;
+  onVersionCreated?: (version: PlanoVersion) => void;
 }
 
 function createEmptyRow(
@@ -103,6 +107,7 @@ export function GeminiPlanoImporter({
   isOpen,
   proyectoId,
   planoId = null,
+  currentPlano = null,
   defaultPiso = "Piso 01",
   defaultDepartamento = "",
   departamentosDisponibles = [],
@@ -110,6 +115,7 @@ export function GeminiPlanoImporter({
   onClose,
   onImportElementos,
   onPlanoUpdated,
+  onVersionCreated,
 }: GeminiPlanoImporterProps) {
   const router = useRouter();
   const [rows, setRows] = useState<CuadroVanoRow[]>(() => [
@@ -131,6 +137,7 @@ export function GeminiPlanoImporter({
   const [notasGenerales, setNotasGenerales] = useState("");
   const [archivo, setArchivo] = useState<File | null>(null);
   const [setAsPlanoImage, setSetAsPlanoImage] = useState(false);
+  const [motivoCambio, setMotivoCambio] = useState("");
 
   const [loading, setLoading] = useState(false);
   const [importing, setImporting] = useState(false);
@@ -196,15 +203,20 @@ export function GeminiPlanoImporter({
       ]);
 
       if (planoId) {
-        const updated = updateDemoPlanoArchivo(planoId, {
+        const result = updateDemoPlanoArchivo(planoId, {
           archivo_url: archivoUrl,
           archivo_tipo: archivoTipo,
           ancho_px: dims.width,
           alto_px: dims.height,
+          nombre_archivo: currentPlano?.nombre ?? null,
+          motivo_cambio: motivoCambio.trim() || null,
         });
-        if (updated) {
-          onPlanoUpdated?.(updated);
-          return updated.id;
+        if (result) {
+          if (result.nuevaVersion) {
+            onVersionCreated?.(result.nuevaVersion);
+          }
+          onPlanoUpdated?.(result.plano);
+          return result.plano.id;
         }
       }
 
@@ -240,6 +252,17 @@ export function GeminiPlanoImporter({
     );
 
     if (planoId) {
+      if (currentPlano) {
+        const archived = await archivePreviousPlanoVersion(supabase, {
+          plano: currentPlano,
+          nombreArchivo: currentPlano.nombre,
+          motivoCambio: motivoCambio.trim() || null,
+        });
+        if (archived) {
+          onVersionCreated?.(archived);
+        }
+      }
+
       const updatePayload: {
         archivo_url: string;
         archivo_tipo: "imagen" | "pdf";
@@ -520,32 +543,44 @@ export function GeminiPlanoImporter({
             </label>
 
             {archivo && (
-              <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
-                <label className="flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={setAsPlanoImage}
-                    onChange={(e) => setSetAsPlanoImage(e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-                  />
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 dark:text-slate-200">
-                    <ImageIcon className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-                    Establecer este archivo como imagen del plano
-                  </span>
-                </label>
+              <div className="space-y-2.5 px-3 py-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={setAsPlanoImage}
+                      onChange={(e) => setSetAsPlanoImage(e.target.checked)}
+                      className="h-4 w-4 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    />
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-800 dark:text-slate-200">
+                      <ImageIcon className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
+                      Establecer este archivo como imagen del plano
+                    </span>
+                  </label>
 
-                {setAsPlanoImage && (
-                  <button
-                    type="button"
-                    disabled={savingBackgroundOnly || loading || importing}
-                    onClick={handleSaveBackgroundOnly}
-                    className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {savingBackgroundOnly && (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    )}
-                    Aplicar solo al fondo del plano
-                  </button>
+                  {setAsPlanoImage && (
+                    <button
+                      type="button"
+                      disabled={savingBackgroundOnly || loading || importing}
+                      onClick={handleSaveBackgroundOnly}
+                      className="px-3 py-1.5 rounded-lg bg-slate-900 dark:bg-sky-600 hover:bg-slate-800 dark:hover:bg-sky-500 text-white text-[11px] font-semibold inline-flex items-center gap-1.5 disabled:opacity-50"
+                    >
+                      {savingBackgroundOnly && (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      )}
+                      Aplicar solo al fondo del plano
+                    </button>
+                  )}
+                </div>
+
+                {setAsPlanoImage && planoId && (
+                  <input
+                    type="text"
+                    value={motivoCambio}
+                    onChange={(e) => setMotivoCambio(e.target.value)}
+                    placeholder="Motivo del cambio de versión (opcional, ej. Rev. B ajuste de vanos)"
+                    className="w-full h-9 px-3 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs text-slate-900 dark:text-slate-100"
+                  />
                 )}
               </div>
             )}

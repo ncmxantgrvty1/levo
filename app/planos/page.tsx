@@ -10,6 +10,7 @@ export default async function PlanosPage() {
     <PlanosHubClient
       proyectos={data.proyectos}
       planos={data.planos}
+      planosVersiones={data.planosVersiones}
       elementos={data.elementos}
       isDemoMode={data.isDemoMode}
       userEmail={data.userEmail}

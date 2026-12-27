@@ -3,10 +3,14 @@ import type {
   Cliente,
   ClienteContacto,
   Elemento,
+  EmpresaInfo,
+  EmpresaUsuarioPerfil,
   EstadoElemento,
   HistorialElemento,
+  Incidencia,
   Personal,
   Plano,
+  PlanoVersion,
   Proyecto,
   TipoElemento,
 } from "@/lib/types/levo";
@@ -795,5 +799,151 @@ export const MOCK_ASIGNACIONES_PERSONAL: AsignacionPersonal[] = [
     fecha_fin: null,
     activo: true,
     created_at: "2026-10-10T09:00:00Z",
+  },
+];
+
+export const MOCK_EMPRESA_DEMO: EmpresaInfo = {
+  id: "00000000-0000-4000-8000-000000000001",
+  nombre: "Aluminio & Cristal Demo S.A.C.",
+  plan: "Pro",
+  ruc: "20608899112",
+  direccion: "Av. Industrial 1420, Ate, Lima",
+  telefono: "+51 1 495-2200",
+  email_contacto: "operaciones@levo.pe",
+};
+
+export const MOCK_USUARIOS_DEMO: EmpresaUsuarioPerfil[] = [
+  {
+    id: "99999999-9999-4999-8999-999999999901",
+    nombre_completo: "Alejandro Vargas",
+    rol: "propietario",
+    email: "avargas@aluminiocristal.pe",
+    created_at: "2026-08-01T08:00:00Z",
+  },
+  {
+    id: "99999999-9999-4999-8999-999999999902",
+    nombre_completo: "Ing. Diana Chávez",
+    rol: "gerencia",
+    email: "dchavez@aluminiocristal.pe",
+    created_at: "2026-08-15T09:00:00Z",
+  },
+  {
+    id: "99999999-9999-4999-8999-999999999903",
+    nombre_completo: "Luis Mendoza",
+    rol: "supervisor",
+    email: "lmendoza@aluminiocristal.pe",
+    created_at: "2026-09-02T10:00:00Z",
+  },
+];
+
+export const MOCK_PLANOS_VERSIONES: PlanoVersion[] = [
+  {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa01",
+    plano_id: GENERATED.planos[1]?.id ?? "22222222-0000-4000-8000-000100000002",
+    version: 1,
+    archivo_url: buildPlanoSvg(
+      "OBR-2026-01 · Piso 01 (REV. A)",
+      "TORRE MIRADOR CORPORATIVO · VERSIÓN INICIAL"
+    ),
+    nombre_archivo: "Planta_Piso_01_RevA.svg",
+    motivo_cambio: "Revisión B: ajuste de vanos en Local 102 y Fachada Norte",
+    created_at: "2026-10-12T11:30:00Z",
+  },
+  {
+    id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaa02",
+    plano_id: GENERATED.planos[6]?.id ?? "22222222-0000-4000-8000-000200000002",
+    version: 1,
+    archivo_url: buildPlanoSvg(
+      "OBR-2026-02 · Piso 02 (REV. A)",
+      "RESIDENCIAL BOSQUES DEL GOLF · VERSIÓN INICIAL"
+    ),
+    nombre_archivo: "Planta_Piso_02_RevA.svg",
+    motivo_cambio: "Actualización de ingeniería por cambio de serie en mamparas",
+    created_at: "2026-10-28T15:10:00Z",
+  },
+];
+
+const elemObs1 = GENERATED.elementos.find(
+  (e) =>
+    e.proyecto_id === "11111111-1111-4111-8111-111111111101" &&
+    e.estado === "observado"
+);
+const elemObs2 = GENERATED.elementos.find(
+  (e) =>
+    e.proyecto_id === "11111111-1111-4111-8111-111111111102" &&
+    e.estado === "observado"
+);
+const elemObs3 = GENERATED.elementos.find(
+  (e) =>
+    e.proyecto_id === "11111111-1111-4111-8111-111111111103" &&
+    e.estado === "observado"
+);
+
+export const MOCK_INCIDENCIAS: Incidencia[] = [
+  {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb01",
+    proyecto_id: "11111111-1111-4111-8111-111111111101",
+    plano_id: elemObs1?.plano_id ?? GENERATED.planos[1]?.id ?? null,
+    elemento_id: elemObs1?.id ?? null,
+    tipo: "dano_vidrio",
+    severidad: "alta",
+    estado: "en_gestion",
+    titulo: "Cristal DVH astillado en esquina inferior durante izaje",
+    descripcion:
+      "Se solicitó reposición urgente a planta de templado. Pendiente retiro de hoja dañada.",
+    responsable_id: "77777777-7777-4777-8777-777777777703",
+    evidencia_url: null,
+    fecha_compromiso: "2026-12-30",
+    created_at: "2026-12-20T14:20:00Z",
+    updated_at: "2026-12-22T09:15:00Z",
+  },
+  {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb02",
+    proyecto_id: "11111111-1111-4111-8111-111111111103",
+    plano_id: elemObs3?.plano_id ?? GENERATED.planos[10]?.id ?? null,
+    elemento_id: elemObs3?.id ?? null,
+    tipo: "error_medida",
+    severidad: "critica",
+    estado: "abierta",
+    titulo: "Desplome de 18mm en vano de fachada",
+    descripcion:
+      "Obra civil dejó sobreespesor de tarrajeo en dintel. Requiere recorte o picado previo al montaje.",
+    responsable_id: "77777777-7777-4777-8777-777777777705",
+    evidencia_url: null,
+    fecha_compromiso: "2026-12-28",
+    created_at: "2026-12-21T10:00:00Z",
+    updated_at: "2026-12-23T16:40:00Z",
+  },
+  {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb03",
+    proyecto_id: "11111111-1111-4111-8111-111111111102",
+    plano_id: elemObs2?.plano_id ?? GENERATED.planos[5]?.id ?? null,
+    elemento_id: elemObs2?.id ?? null,
+    tipo: "falta_material",
+    severidad: "media",
+    estado: "resuelta",
+    titulo: "Falta de brazos proyectantes serie 42 (4 juegos)",
+    descripcion: "Despachados desde almacén central el 23/12.",
+    responsable_id: "77777777-7777-4777-8777-777777777702",
+    evidencia_url: null,
+    fecha_compromiso: "2026-12-24",
+    created_at: "2026-12-18T08:30:00Z",
+    updated_at: "2026-12-23T17:10:00Z",
+  },
+  {
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbb04",
+    proyecto_id: "11111111-1111-4111-8111-111111111103",
+    plano_id: null,
+    elemento_id: null,
+    tipo: "reposicion",
+    severidad: "alta",
+    estado: "abierta",
+    titulo: "Reposición de felpa y burlete EPDM en módulo de oficinas",
+    descripcion: "Lote observado en inspección de estanqueidad.",
+    responsable_id: "77777777-7777-4777-8777-777777777704",
+    evidencia_url: null,
+    fecha_compromiso: "2027-01-04",
+    created_at: "2026-12-24T11:00:00Z",
+    updated_at: "2026-12-24T11:00:00Z",
   },
 ];

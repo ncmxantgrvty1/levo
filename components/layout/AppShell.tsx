@@ -140,7 +140,6 @@ export function AppShell({
         icon: BarChart3,
         active: pathname.startsWith("/reportes"),
         group: "gestion",
-        soon: true,
       },
       {
         key: "administracion",
@@ -150,7 +149,6 @@ export function AppShell({
         icon: Settings,
         active: pathname.startsWith("/administracion"),
         group: "gestion",
-        soon: true,
       },
     ];
 

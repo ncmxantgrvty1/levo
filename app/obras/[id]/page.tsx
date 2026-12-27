@@ -41,8 +41,10 @@ export default async function ObraDetallePage({
       requestedProyectoId={id}
       proyecto={data.proyecto}
       planos={data.planos}
+      initialPlanosVersiones={data.planosVersiones}
       initialElementos={data.elementos}
       initialHistorial={data.historial}
+      initialIncidencias={data.incidencias}
       clientes={data.clientes}
       personal={data.personal}
       asignaciones={data.asignaciones}

@@ -20,12 +20,25 @@ export interface EmpresaInfo {
   id: string;
   nombre: string;
   plan: string | null;
+  ruc?: string | null;
+  direccion?: string | null;
+  telefono?: string | null;
+  email_contacto?: string | null;
 }
 
 export interface PerfilUsuario {
+  id?: string;
   nombre_completo: string | null;
   rol: string | null;
   empresa: EmpresaInfo | null;
+}
+
+export interface EmpresaUsuarioPerfil {
+  id: string;
+  nombre_completo: string | null;
+  rol: string | null;
+  email?: string | null;
+  created_at?: string | null;
 }
 
 export interface Proyecto {
@@ -139,6 +152,54 @@ export interface Plano {
   archivo_tipo: TipoArchivoPlano;
   ancho_px: number | null;
   alto_px: number | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface PlanoVersion {
+  id: string;
+  empresa_id?: string;
+  plano_id: string;
+  version: number;
+  archivo_url: string;
+  nombre_archivo: string | null;
+  motivo_cambio: string | null;
+  created_by?: string | null;
+  created_at: string;
+}
+
+export type TipoIncidencia =
+  | "observacion"
+  | "dano_vidrio"
+  | "error_medida"
+  | "falta_material"
+  | "retraso"
+  | "reposicion"
+  | "otro";
+
+export type SeveridadIncidencia = "baja" | "media" | "alta" | "critica";
+
+export type EstadoIncidencia =
+  | "abierta"
+  | "en_gestion"
+  | "resuelta"
+  | "cerrada";
+
+export interface Incidencia {
+  id: string;
+  empresa_id?: string;
+  proyecto_id: string;
+  plano_id: string | null;
+  elemento_id: string | null;
+  tipo: TipoIncidencia;
+  severidad: SeveridadIncidencia;
+  estado: EstadoIncidencia;
+  titulo: string;
+  descripcion: string | null;
+  responsable_id: string | null;
+  evidencia_url: string | null;
+  fecha_compromiso: string | null;
+  created_by?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -518,5 +579,70 @@ export const VINCULO_PERSONAL_META: Record<
     label: "Externo / Subcontrata",
     badgeClass:
       "bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800",
+  },
+};
+
+export const TIPO_INCIDENCIA_META: Record<
+  TipoIncidencia,
+  { label: string }
+> = {
+  observacion: { label: "Observación en obra" },
+  dano_vidrio: { label: "Daño / rotura de vidrio" },
+  error_medida: { label: "Error de medida / vano" },
+  falta_material: { label: "Falta de material / accesorio" },
+  retraso: { label: "Retraso de frente" },
+  reposicion: { label: "Reposición" },
+  otro: { label: "Otro" },
+};
+
+export const SEVERIDAD_INCIDENCIA_META: Record<
+  SeveridadIncidencia,
+  { label: string; badgeClass: string }
+> = {
+  baja: {
+    label: "Baja",
+    badgeClass:
+      "bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-600",
+  },
+  media: {
+    label: "Media",
+    badgeClass:
+      "bg-sky-50 text-sky-700 border-sky-300 dark:bg-sky-950/70 dark:text-sky-300 dark:border-sky-700",
+  },
+  alta: {
+    label: "Alta",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700",
+  },
+  critica: {
+    label: "Crítica",
+    badgeClass:
+      "bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700",
+  },
+};
+
+export const ESTADO_INCIDENCIA_META: Record<
+  EstadoIncidencia,
+  { label: string; badgeClass: string }
+> = {
+  abierta: {
+    label: "Abierta",
+    badgeClass:
+      "bg-rose-50 text-rose-700 border-rose-300 dark:bg-rose-950/70 dark:text-rose-300 dark:border-rose-700",
+  },
+  en_gestion: {
+    label: "En gestión",
+    badgeClass:
+      "bg-amber-50 text-amber-800 border-amber-300 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-700",
+  },
+  resuelta: {
+    label: "Resuelta",
+    badgeClass:
+      "bg-emerald-50 text-emerald-700 border-emerald-300 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-700",
+  },
+  cerrada: {
+    label: "Cerrada",
+    badgeClass:
+      "bg-slate-100 text-slate-600 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-600",
   },
 };

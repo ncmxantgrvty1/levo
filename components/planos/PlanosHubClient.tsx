@@ -5,10 +5,14 @@ import Link from "next/link";
 import {
   ArrowUpRight,
   Building2,
+  Clock,
+  ExternalLink,
   FileText,
+  History,
   Layers,
   MapPin,
   Search,
+  X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
 import { DEMO_UPDATED_EVENT, loadDemoState } from "@/lib/demo/demo-store";
@@ -17,6 +21,7 @@ import {
   type Elemento,
   type PerfilUsuario,
   type Plano,
+  type PlanoVersion,
   type Proyecto,
 } from "@/lib/types/levo";
 import { calcularResumenAvance } from "@/lib/utils/avance";
@@ -24,6 +29,7 @@ import { calcularResumenAvance } from "@/lib/utils/avance";
 interface PlanosHubClientProps {
   proyectos: Proyecto[];
   planos: Plano[];
+  planosVersiones?: PlanoVersion[];
   elementos: Elemento[];
   isDemoMode: boolean;
   userEmail: string | null;
@@ -33,6 +39,7 @@ interface PlanosHubClientProps {
 export function PlanosHubClient({
   proyectos,
   planos,
+  planosVersiones = [],
   elementos,
   isDemoMode,
   userEmail,
@@ -40,9 +47,12 @@ export function PlanosHubClient({
 }: PlanosHubClientProps) {
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
   const [planosList, setPlanosList] = useState<Plano[]>(planos);
+  const [versionesList, setVersionesList] =
+    useState<PlanoVersion[]>(planosVersiones);
   const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
   const [selectedProyectoId, setSelectedProyectoId] = useState<string>("todos");
   const [search, setSearch] = useState("");
+  const [historyPlano, setHistoryPlano] = useState<Plano | null>(null);
 
   useEffect(() => {
     if (!isDemoMode) return;
@@ -51,6 +61,7 @@ export function PlanosHubClient({
       const state = loadDemoState();
       setProyectosList(state.proyectos);
       setPlanosList(state.planos);
+      setVersionesList(state.planosVersiones);
       setElementosList(state.elementos);
     };
 
@@ -205,43 +216,54 @@ export function PlanosHubClient({
                       const resumen = calcularResumenAvance(elemsNivel);
                       const isPdf = pl.archivo_tipo === "pdf";
                       const obraNombre = proyectoMap.get(pl.proyecto_id)?.nombre;
+                      const versionesPlano = versionesList.filter(
+                        (v) => v.plano_id === pl.id
+                      );
 
                       return (
-                        <Link
+                        <div
                           key={pl.id}
-                          href={`/obras/${proyecto.id}?tab=planos&plano=${pl.id}`}
                           className="group rounded-xl border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 bg-slate-50/50 dark:bg-slate-800/40 overflow-hidden flex flex-col justify-between transition-all"
                         >
-                          <div className="h-32 bg-slate-100 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 relative overflow-hidden flex items-center justify-center">
-                            {isPdf ? (
-                              <div className="flex flex-col items-center gap-1.5 text-slate-500 dark:text-slate-400">
-                                <FileText className="h-8 w-8 text-sky-500" />
-                                <span className="text-[11px] font-semibold">
-                                  Documento PDF
-                                </span>
-                              </div>
-                            ) : (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={pl.archivo_url}
-                                alt={`${obraNombre ?? ""} - ${pl.piso}`}
-                                className="w-full h-full object-cover opacity-90 group-hover:scale-[1.02] transition-transform"
-                              />
-                            )}
+                          <Link
+                            href={`/obras/${proyecto.id}?tab=planos&plano=${pl.id}`}
+                            className="block"
+                          >
+                            <div className="h-32 bg-slate-100 dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 relative overflow-hidden flex items-center justify-center">
+                              {isPdf ? (
+                                <div className="flex flex-col items-center gap-1.5 text-slate-500 dark:text-slate-400">
+                                  <FileText className="h-8 w-8 text-sky-500" />
+                                  <span className="text-[11px] font-semibold">
+                                    Documento PDF
+                                  </span>
+                                </div>
+                              ) : (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={pl.archivo_url}
+                                  alt={`${obraNombre ?? ""} - ${pl.piso}`}
+                                  className="w-full h-full object-cover opacity-90 group-hover:scale-[1.02] transition-transform"
+                                />
+                              )}
 
-                            <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/85 text-white text-[11px] font-bold inline-flex items-center gap-1">
-                              <Layers className="h-3 w-3 text-sky-400" />
-                              {pl.piso}
-                            </span>
+                              <span className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-slate-900/85 text-white text-[11px] font-bold inline-flex items-center gap-1">
+                                <Layers className="h-3 w-3 text-sky-400" />
+                                {pl.piso}
+                              </span>
 
-                            <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/95 dark:bg-slate-900/95 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold border border-slate-200 dark:border-slate-700 tabular-nums">
-                              {resumen.avancePonderadoPct}%
-                            </span>
-                          </div>
+                              <span className="absolute top-2 right-2 px-2 py-0.5 rounded-full bg-white/95 dark:bg-slate-900/95 text-emerald-600 dark:text-emerald-400 text-[11px] font-bold border border-slate-200 dark:border-slate-700 tabular-nums">
+                                {resumen.avancePonderadoPct}%
+                              </span>
+
+                              <span className="absolute bottom-2 left-2 px-2 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/90 text-slate-700 dark:text-slate-200 text-[10px] font-bold border border-slate-200 dark:border-slate-700 tabular-nums">
+                                v{versionesPlano.length + 1}
+                              </span>
+                            </div>
+                          </Link>
 
                           <div className="p-3 space-y-2">
                             <div>
-                              <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate group-hover:text-sky-600 dark:group-hover:text-sky-400">
+                              <h3 className="text-xs font-bold text-slate-900 dark:text-white truncate">
                                 {pl.nombre}
                               </h3>
                               <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
@@ -250,12 +272,26 @@ export function PlanosHubClient({
                               </p>
                             </div>
 
-                            <div className="flex items-center justify-between text-[11px] font-semibold text-sky-600 dark:text-sky-400 pt-1">
-                              <span>Abrir en visor</span>
-                              <ArrowUpRight className="h-3.5 w-3.5" />
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                              <button
+                                type="button"
+                                onClick={() => setHistoryPlano(pl)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                              >
+                                <History className="h-3.5 w-3.5" />
+                                Versiones ({versionesPlano.length + 1})
+                              </button>
+
+                              <Link
+                                href={`/obras/${proyecto.id}?tab=planos&plano=${pl.id}`}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                              >
+                                Abrir en visor
+                                <ArrowUpRight className="h-3.5 w-3.5" />
+                              </Link>
                             </div>
                           </div>
-                        </Link>
+                        </div>
                       );
                     })}
                   </div>
@@ -265,6 +301,114 @@ export function PlanosHubClient({
           </div>
         )}
       </div>
+
+      {/* Modal de historial de versiones desde Hub Planos */}
+      {historyPlano && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]"
+          onClick={() => setHistoryPlano(null)}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-lg max-h-[85vh] bg-white dark:bg-slate-900 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 flex flex-col overflow-hidden"
+          >
+            <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Historial de versiones · {historyPlano.piso}
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {historyPlano.nombre}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHistoryPlano(null)}
+                className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-3">
+              {(() => {
+                const vers = versionesList
+                  .filter((v) => v.plano_id === historyPlano.id)
+                  .sort((a, b) => b.version - a.version);
+                return (
+                  <>
+                    <div className="p-3.5 rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/40 flex items-center justify-between gap-3 text-xs">
+                      <div>
+                        <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold text-[10px]">
+                          v{vers.length + 1} · VIGENTE
+                        </span>
+                        <p className="font-semibold text-slate-900 dark:text-white mt-1">
+                          {historyPlano.nombre}
+                        </p>
+                      </div>
+                      <a
+                        href={historyPlano.archivo_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 font-semibold inline-flex items-center gap-1"
+                      >
+                        Abrir
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </a>
+                    </div>
+
+                    {vers.length === 0 ? (
+                      <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
+                        Sin versiones anteriores archivadas para este plano.
+                      </p>
+                    ) : (
+                      vers.map((v) => (
+                        <div
+                          key={v.id}
+                          className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 flex items-start justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex items-center gap-2">
+                              <span className="px-2 py-0.5 rounded-md bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200 font-bold text-[10px]">
+                                v{v.version}
+                              </span>
+                              <span className="font-semibold text-slate-900 dark:text-white truncate">
+                                {v.nombre_archivo || "Plano anterior"}
+                              </span>
+                            </div>
+                            {v.motivo_cambio && (
+                              <p className="text-slate-600 dark:text-slate-300">
+                                {v.motivo_cambio}
+                              </p>
+                            )}
+                            <p className="text-[11px] text-slate-400 inline-flex items-center gap-1">
+                              <Clock className="h-3 w-3" />
+                              {new Date(v.created_at).toLocaleDateString("es-PE", {
+                                day: "2-digit",
+                                month: "short",
+                                year: "numeric",
+                              })}
+                            </p>
+                          </div>
+                          <a
+                            href={v.archivo_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="px-3 py-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sky-600 dark:text-sky-400 font-semibold inline-flex items-center gap-1 shrink-0"
+                          >
+                            Abrir
+                            <ExternalLink className="h-3.5 w-3.5" />
+                          </a>
+                        </div>
+                      ))
+                    )}
+                  </>
+                );
+              })()}
+            </div>
+          </div>
+        </div>
+      )}
     </AppShell>
   );
 }

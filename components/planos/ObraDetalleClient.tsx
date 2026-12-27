@@ -31,6 +31,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionChart";
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
+import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
 import { MatrizElevacion } from "@/components/gerencia/MatrizElevacion";
 import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
 import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
@@ -50,6 +51,7 @@ import {
   updateProyectoCliente as updateDemoProyectoCliente,
 } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import { archivePreviousPlanoVersion } from "@/lib/supabase/plano-versiones";
 import {
   readImageDimensions,
   uploadPlanoArchivo,
@@ -71,9 +73,11 @@ import {
   type EstadoElemento,
   type GeminiElementoSugerido,
   type HistorialElemento,
+  type Incidencia,
   type PerfilUsuario,
   type Personal,
   type Plano,
+  type PlanoVersion,
   type Proyecto,
   type TipoElemento,
 } from "@/lib/types/levo";
@@ -85,8 +89,10 @@ interface ObraDetalleClientProps {
   requestedProyectoId?: string;
   proyecto: Proyecto;
   planos: Plano[];
+  initialPlanosVersiones?: PlanoVersion[];
   initialElementos: Elemento[];
   initialHistorial: HistorialElemento[];
+  initialIncidencias?: Incidencia[];
   clientes?: Cliente[];
   personal?: Personal[];
   asignaciones?: AsignacionPersonal[];
@@ -129,8 +135,10 @@ export function ObraDetalleClient({
   requestedProyectoId,
   proyecto,
   planos,
+  initialPlanosVersiones = [],
   initialElementos,
   initialHistorial,
+  initialIncidencias = [],
   clientes = [],
   personal = [],
   asignaciones = [],
@@ -149,6 +157,15 @@ export function ObraDetalleClient({
     resolveInitialTab(initialTab, initialSelectedElementoId, initialPlanoId)
   );
   const [proyectoActivo, setProyectoActivo] = useState<Proyecto>(proyecto);
+  const [planosVersiones, setPlanosVersiones] = useState<PlanoVersion[]>(
+    initialPlanosVersiones
+  );
+  const [incidenciasObra, setIncidenciasObra] =
+    useState<Incidencia[]>(initialIncidencias);
+  const [pendingReplaceFile, setPendingReplaceFile] = useState<File | null>(
+    null
+  );
+  const [replaceMotivoCambio, setReplaceMotivoCambio] = useState("");
   const [clientesCatalog, setClientesCatalog] = useState<Cliente[]>(clientes);
   const [personalCatalog, setPersonalCatalog] = useState<Personal[]>(personal);
   const [asignacionesObra, setAsignacionesObra] =
@@ -243,14 +260,20 @@ export function ObraDetalleClient({
         setProyectoActivo(demoData.proyecto);
       }
       setPlanosList(demoData.planos);
+      const planoIds = new Set(demoData.planos.map((pl) => pl.id));
+      setPlanosVersiones(
+        demoState.planosVersiones.filter((pv) => planoIds.has(pv.plano_id))
+      );
       setElementos(demoData.elementos);
       setHistorial(demoData.historial);
       setClientesCatalog(demoState.clientes);
       setPersonalCatalog(demoState.personal);
+      const targetProjId = demoData.proyecto?.id ?? targetId;
       setAsignacionesObra(
-        demoState.asignaciones.filter(
-          (a) => a.proyecto_id === (demoData.proyecto?.id ?? targetId)
-        )
+        demoState.asignaciones.filter((a) => a.proyecto_id === targetProjId)
+      );
+      setIncidenciasObra(
+        demoState.incidencias.filter((inc) => inc.proyecto_id === targetProjId)
       );
       setActivePlanoId((prev) => {
         if (demoData.planos.some((pl) => pl.id === prev)) return prev;
@@ -828,13 +851,22 @@ export function ObraDetalleClient({
     router.refresh();
   }
 
-  /** Reemplaza únicamente el archivo/imagen del plano activo sin tocar elementos ni coordenadas. */
-  async function handleQuickReplacePlanoFile(
-    e: React.ChangeEvent<HTMLInputElement>
-  ) {
+  /** Selecciona el archivo y abre diálogo para registrar motivo de versión opcional. */
+  function handleQuickReplacePlanoFile(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file || !activePlano) return;
+    setPendingReplaceFile(file);
+    setReplaceMotivoCambio("");
+  }
+
+  /** Archiva la URL anterior en planos_versiones y aplica el nuevo archivo sin tocar elementos. */
+  async function handleConfirmReplacePlanoFile(e: React.FormEvent) {
+    e.preventDefault();
+    if (!pendingReplaceFile || !activePlano) return;
+
+    const file = pendingReplaceFile;
+    const motivo = replaceMotivoCambio.trim() || null;
 
     setReplacingFile(true);
     setStatusBanner(null);
@@ -845,14 +877,19 @@ export function ObraDetalleClient({
           fileToDemoUrl(file),
           readImageDimensions(file),
         ]);
-        const updatedDemoPlano = updateDemoPlanoArchivo(activePlano.id, {
+        const updatedResult = updateDemoPlanoArchivo(activePlano.id, {
           archivo_url: archivoUrl,
           archivo_tipo: archivoTipo,
           ancho_px: dims.width,
           alto_px: dims.height,
+          nombre_archivo: activePlano.nombre,
+          motivo_cambio: motivo,
         });
+        if (updatedResult?.nuevaVersion) {
+          setPlanosVersiones((prev) => [updatedResult.nuevaVersion!, ...prev]);
+        }
         handlePlanoUpdated(
-          updatedDemoPlano ?? {
+          updatedResult?.plano ?? {
             ...activePlano,
             archivo_url: archivoUrl,
             archivo_tipo: archivoTipo,
@@ -861,18 +898,30 @@ export function ObraDetalleClient({
             updated_at: new Date().toISOString(),
           }
         );
+        setPendingReplaceFile(null);
+        setReplaceMotivoCambio("");
         return;
       }
 
       const supabase = tryCreateBrowserClient();
       if (!supabase) return;
 
-      const { publicUrl, archivoTipo, anchoPx, altoPx } =
-        await uploadPlanoArchivo(supabase, {
+      const [archivedVersion, uploaded] = await Promise.all([
+        archivePreviousPlanoVersion(supabase, {
+          plano: activePlano,
+          nombreArchivo: activePlano.nombre,
+          motivoCambio: motivo,
+        }),
+        uploadPlanoArchivo(supabase, {
           proyectoId: proyectoActivo.id,
           planoId: activePlano.id,
           file,
-        });
+        }),
+      ]);
+
+      if (archivedVersion) {
+        setPlanosVersiones((prev) => [archivedVersion, ...prev]);
+      }
 
       const updatePayload: {
         archivo_url: string;
@@ -880,12 +929,12 @@ export function ObraDetalleClient({
         ancho_px?: number | null;
         alto_px?: number | null;
       } = {
-        archivo_url: publicUrl,
-        archivo_tipo: archivoTipo,
+        archivo_url: uploaded.publicUrl,
+        archivo_tipo: uploaded.archivoTipo,
       };
-      if (anchoPx !== null && altoPx !== null) {
-        updatePayload.ancho_px = anchoPx;
-        updatePayload.alto_px = altoPx;
+      if (uploaded.anchoPx !== null && uploaded.altoPx !== null) {
+        updatePayload.ancho_px = uploaded.anchoPx;
+        updatePayload.alto_px = uploaded.altoPx;
       }
 
       const { data: updatedPlano, error: updateErr } = await supabase
@@ -905,6 +954,8 @@ export function ObraDetalleClient({
         return;
       }
 
+      setPendingReplaceFile(null);
+      setReplaceMotivoCambio("");
       handlePlanoUpdated(updatedPlano as Plano);
     } catch (err) {
       setStatusBanner({
@@ -1168,6 +1219,19 @@ export function ObraDetalleClient({
     }
   }
 
+  const activePlanoVersiones = useMemo(() => {
+    if (!activePlano) return [];
+    return planosVersiones.filter((v) => v.plano_id === activePlano.id);
+  }, [planosVersiones, activePlano]);
+
+  const incidenciasAbiertasObraCount = useMemo(
+    () =>
+      incidenciasObra.filter(
+        (i) => i.estado === "abierta" || i.estado === "en_gestion"
+      ).length,
+    [incidenciasObra]
+  );
+
   const proyectoEstadoMeta =
     PROYECTO_ESTADO_META[proyectoActivo.estado] ??
     PROYECTO_ESTADO_META.en_ejecucion;
@@ -1256,8 +1320,8 @@ export function ObraDetalleClient({
               key: "seguimiento" as const,
               label: "Seguimiento",
               icon: ClipboardList,
-              count: retrasosObraCount,
-              alert: retrasosObraCount > 0,
+              count: retrasosObraCount + incidenciasAbiertasObraCount,
+              alert: retrasosObraCount + incidenciasAbiertasObraCount > 0,
             },
             {
               key: "historial" as const,
@@ -1752,6 +1816,7 @@ export function ObraDetalleClient({
         <div ref={viewerSectionRef}>
           <PlanoViewer
             plano={activePlano}
+            versiones={activePlanoVersiones}
             elementos={elementosDelPlano}
             selectedElementoId={selectedElementoId}
             placementMode={placementMode}
@@ -1926,7 +1991,27 @@ export function ObraDetalleClient({
 
         {/* TAB 4: SEGUIMIENTO */}
         {activeTab === "seguimiento" && (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            <IncidenciasManager
+              incidencias={incidenciasObra}
+              proyectos={[proyectoActivo]}
+              planos={planosList}
+              elementos={elementos}
+              personal={personalCatalog}
+              fixedProyectoId={proyectoActivo.id}
+              isDemoMode={isDemoMode}
+              onIncidenciaCreated={(inc) =>
+                setIncidenciasObra((prev) => [inc, ...prev])
+              }
+              onIncidenciaUpdated={(inc) =>
+                setIncidenciasObra((prev) =>
+                  prev.map((i) => (i.id === inc.id ? inc : i))
+                )
+              }
+              onIncidenciaDeleted={(id) =>
+                setIncidenciasObra((prev) => prev.filter((i) => i.id !== id))
+              }
+            />
             <TablaRetrasos
               elementos={elementos}
               proyectos={[proyectoActivo]}
@@ -2360,12 +2445,74 @@ export function ObraDetalleClient({
         onCreated={handleNivelCreated}
       />
 
+      {/* Modal para confirmar reemplazo de plano y guardar versión anterior */}
+      {pendingReplaceFile && activePlano && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
+          onClick={() => !replacingFile && setPendingReplaceFile(null)}
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleConfirmReplacePlanoFile}
+            className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
+          >
+            <div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                Actualizar versión de {activePlano.piso}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                Archivo nuevo:{" "}
+                <strong className="text-slate-800 dark:text-slate-200">
+                  {pendingReplaceFile.name}
+                </strong>
+                . La versión actual se guardará automáticamente en{" "}
+                <em>Historial de versiones</em> sin mover tus marcadores.
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Motivo del cambio (opcional)
+              </label>
+              <input
+                type="text"
+                autoFocus
+                value={replaceMotivoCambio}
+                onChange={(e) => setReplaceMotivoCambio(e.target.value)}
+                placeholder="Ej. Revisión B: modificación de vanos en fachada"
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                disabled={replacingFile}
+                onClick={() => setPendingReplaceFile(null)}
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={replacingFile}
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {replacingFile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                Guardar nueva versión
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* Modal de cuadro de vanos editable e importación con Gemini */}
       <GeminiPlanoImporter
         key={`${activePlano?.id ?? "no-plano"}-${departamentoFiltro}`}
         isOpen={geminiOpen}
         proyectoId={proyectoActivo.id}
         planoId={activePlano?.id ?? null}
+        currentPlano={activePlano}
         defaultPiso={activePlano?.piso ?? "Piso 01"}
         defaultDepartamento={
           departamentoFiltro !== "todos" &&
@@ -2378,6 +2525,9 @@ export function ObraDetalleClient({
         onClose={() => setGeminiOpen(false)}
         onImportElementos={handleImportFromGemini}
         onPlanoUpdated={handlePlanoUpdated}
+        onVersionCreated={(ver) =>
+          setPlanosVersiones((prev) => [ver, ...prev])
+        }
       />
     </AppShell>
   );
