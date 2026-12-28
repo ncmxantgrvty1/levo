@@ -233,7 +233,7 @@ export function DashboardClient({
       isDemoMode={isDemoMode}
       userEmail={userEmail}
       perfil={perfil}
-      title="Inicio — Dashboard Ejecutivo"
+      title="Dashboard Ejecutivo"
       subtitle="Panorama consolidado de avance, riesgos de entrega y actividad operativa"
     >
       <div className="space-y-5">

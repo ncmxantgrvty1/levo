@@ -15,6 +15,7 @@ interface EstadoProgressBarProps {
   onSelectEstado?: (estado: EstadoElemento | "todos") => void;
   title?: string;
   layout?: "horizontal" | "vertical";
+  headerDetails?: React.ReactNode;
 }
 
 export function EstadoProgressBar({
@@ -23,6 +24,7 @@ export function EstadoProgressBar({
   onSelectEstado,
   title = "Avance físico ponderado por estado",
   layout = "horizontal",
+  headerDetails,
 }: EstadoProgressBarProps) {
   const resumen = calcularResumenAvance(elementos);
   const total = resumen.total;
@@ -104,6 +106,8 @@ export function EstadoProgressBar({
             })
           )}
         </div>
+
+        {headerDetails && <div className="mt-4">{headerDetails}</div>}
       </div>
 
       {/* Leyenda táctil interactiva */}

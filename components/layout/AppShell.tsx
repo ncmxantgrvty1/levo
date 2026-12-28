@@ -38,6 +38,7 @@ interface AppShellProps {
   isDemoMode?: boolean;
   title?: string;
   subtitle?: string;
+  headerAction?: React.ReactNode;
   onResetDemo?: () => void;
 }
 
@@ -59,6 +60,7 @@ export function AppShell({
   isDemoMode = false,
   title,
   subtitle,
+  headerAction,
   onResetDemo,
 }: AppShellProps) {
   const pathname = usePathname();
@@ -439,17 +441,22 @@ export function AppShell({
         </header>
 
         <main className="flex-1 px-4 py-5 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
-          {(title || subtitle) && (
-            <div className="mb-6">
-              {title && (
-                <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight text-slate-900 dark:text-white">
-                  {title}
-                </h1>
-              )}
-              {subtitle && (
-                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
-                  {subtitle}
-                </p>
+          {(title || subtitle || headerAction) && (
+            <div className="mb-6 flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                {title && (
+                  <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight text-slate-900 dark:text-white">
+                    {title}
+                  </h1>
+                )}
+                {subtitle && (
+                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+              {headerAction && (
+                <div className="shrink-0">{headerAction}</div>
               )}
             </div>
           )}

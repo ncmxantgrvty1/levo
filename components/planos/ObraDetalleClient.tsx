@@ -1278,45 +1278,44 @@ export function ObraDetalleClient({
       perfil={perfil}
       title={proyectoActivo.nombre}
       subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
+      headerAction={
+        <button
+          type="button"
+          onClick={openEditObraModal}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+        >
+          <Pencil className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+          Editar
+        </button>
+      }
     >
       <div className="space-y-4">
-        {/* Cabecera superior limpia: ← Obras, estado y acceso rápido a editar */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Link
-              href="/obras"
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
-            >
-              <ArrowLeft className="h-3.5 w-3.5" />
-              Obras
-            </Link>
-            <span
-              className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
-            >
-              {proyectoEstadoMeta.label}
-            </span>
-            {realtimeActive && (
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
-                <Wifi className="h-3 w-3" />
-                Realtime
-              </span>
-            )}
-            {replacingFile && (
-              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Actualizando plano...
-              </span>
-            )}
-          </div>
-
-          <button
-            type="button"
-            onClick={openEditObraModal}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+        {/* Cabecera superior limpia: ← Obras y estado */}
+        <div className="flex flex-wrap items-center gap-2">
+          <Link
+            href="/obras"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
           >
-            <Pencil className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            Editar
-          </button>
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Obras
+          </Link>
+          <span
+            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
+          >
+            {proyectoEstadoMeta.label}
+          </span>
+          {realtimeActive && (
+            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
+              <Wifi className="h-3 w-3" />
+              Realtime
+            </span>
+          )}
+          {replacingFile && (
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-semibold">
+              <Loader2 className="h-3 w-3 animate-spin" />
+              Actualizando plano...
+            </span>
+          )}
         </div>
 
         {/* Barra de pestañas con subrayado limpio */}
@@ -1419,112 +1418,70 @@ export function ObraDetalleClient({
         {/* TAB 1: RESUMEN */}
         {activeTab === "resumen" && (
           <div className="space-y-4">
-            {/* Información general de la obra (1 sola tarjeta compacta) */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-xs">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs min-w-0">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-slate-400 dark:text-slate-500">
-                      Cliente:
-                    </span>
-                    <span className="font-semibold text-slate-900 dark:text-white truncate">
-                      {proyectoActivo.cliente}
-                    </span>
-                    {clienteVinculado && (
-                      <Link
-                        href="/clientes"
-                        className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline shrink-0"
-                      >
-                        ({clienteVinculado.tipo_documento}:{" "}
-                        {clienteVinculado.numero_documento})
-                      </Link>
-                    )}
-                  </div>
-
-                  <span
-                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
-                    aria-hidden="true"
-                  >
-                    ·
-                  </span>
-
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="text-slate-700 dark:text-slate-300 truncate">
-                      {proyectoActivo.ubicacion}
-                    </span>
-                  </div>
-
-                  <span
-                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
-                    aria-hidden="true"
-                  >
-                    ·
-                  </span>
-
-                  <div className="flex items-center gap-1.5 tabular-nums">
-                    <CalendarClock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="font-medium text-slate-800 dark:text-slate-200">
-                      {proyectoActivo.fecha_inicio ?? "—"} →{" "}
-                      {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
-                    </span>
-                  </div>
-
-                  <span
-                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
-                    aria-hidden="true"
-                  >
-                    ·
-                  </span>
-
-                  <div className="flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
-                    <span className="font-medium text-slate-800 dark:text-slate-200">
-                      {planosOrdenados.length} niveles ·{" "}
-                      {responsablesUnicos.length} cuadrillas
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={openEditObraModal}
-                    className="h-8 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
-                  >
-                    <Pencil className="h-3 w-3" />
-                    Editar
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab("planos")}
-                    className="h-8 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-                  >
-                    <MapPin className="h-3.5 w-3.5" />
-                    Planos
-                    <ArrowRight className="h-3.5 w-3.5" />
-                  </button>
-                </div>
-              </div>
-            </section>
-
-            {/* Fila 1: Gráfica Real vs Plan + Proyección (8 cols) y Avance por estado vertical (4 cols) */}
+            {/* Fila 1: Detalles a la izquierda (4 cols) y Curva de avance a la derecha (8 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-4 min-w-0">
+                <EstadoProgressBar
+                  elementos={elementos}
+                  title="Detalles"
+                  layout="vertical"
+                  headerDetails={
+                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 p-3 space-y-2 text-xs">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          Cliente
+                        </span>
+                        <div className="text-right min-w-0">
+                          <span className="font-semibold text-slate-900 dark:text-white block truncate">
+                            {proyectoActivo.cliente}
+                          </span>
+                          {clienteVinculado && (
+                            <Link
+                              href="/clientes"
+                              className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
+                            >
+                              {clienteVinculado.tipo_documento}:{" "}
+                              {clienteVinculado.numero_documento}
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">
+                          <CalendarClock className="h-3 w-3" />
+                          Fechas
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                          {proyectoActivo.fecha_inicio ?? "—"} →{" "}
+                          {proyectoActivo.fecha_entrega_estimada ??
+                            "Por definir"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">
+                          <Users className="h-3 w-3" />
+                          Estructura
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 text-right">
+                          {planosOrdenados.length} niveles ·{" "}
+                          {responsablesUnicos.length} cuadrillas
+                        </span>
+                      </div>
+                    </div>
+                  }
+                  onSelectEstado={(est) => {
+                    setEstadoFiltro(est);
+                    setActiveTab("planos");
+                  }}
+                />
+              </div>
               <div className="lg:col-span-8 min-w-0">
                 <AvanceProyeccionChart
                   proyecto={proyectoActivo}
                   elementos={elementos}
                   historial={historial}
-                />
-              </div>
-              <div className="lg:col-span-4 min-w-0">
-                <EstadoProgressBar
-                  elementos={elementos}
-                  layout="vertical"
-                  onSelectEstado={(est) => {
-                    setEstadoFiltro(est);
-                    setActiveTab("planos");
-                  }}
                 />
               </div>
             </div>
