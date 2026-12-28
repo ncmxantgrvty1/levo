@@ -246,7 +246,7 @@ export function AppShell({
           {/* Grupo 1: Operaciones */}
           <div className="space-y-0.5">
             <p
-              className={`text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2.5 mb-1 mt-1 ${
+              className={`text-[11px] font-medium leading-normal overflow-visible text-slate-500 dark:text-slate-400 px-2.5 mt-1 mb-2 ${
                 sidebarCollapsed ? "md:hidden" : ""
               }`}
             >
@@ -260,7 +260,7 @@ export function AppShell({
                   href={item.href}
                   onClick={() => setMobileDrawerOpen(false)}
                   title={sidebarCollapsed ? item.label : undefined}
-                  className={`flex items-center gap-2.5 h-8 px-2.5 rounded-lg text-sm font-medium leading-none transition-colors ${
+                  className={`flex items-center gap-2.5 py-1.5 px-2.5 rounded-lg text-sm font-medium leading-normal transition-colors ${
                     sidebarCollapsed ? "md:justify-center md:px-0" : ""
                   } ${
                     item.active
@@ -270,7 +270,7 @@ export function AppShell({
                 >
                   <Icon className="h-4 w-4 shrink-0" />
                   <span
-                    className={`truncate ${
+                    className={`leading-normal overflow-visible ${
                       sidebarCollapsed ? "md:hidden" : ""
                     }`}
                   >
@@ -290,7 +290,7 @@ export function AppShell({
           {gestionItems.length > 0 && (
             <div className="space-y-0.5">
               <p
-                className={`text-[11px] font-medium text-slate-500 dark:text-slate-400 px-2.5 mb-1 mt-4 ${
+                className={`text-[11px] font-medium leading-normal overflow-visible text-slate-500 dark:text-slate-400 px-2.5 mt-5 mb-2 ${
                   sidebarCollapsed ? "md:hidden" : ""
                 }`}
               >
@@ -304,7 +304,7 @@ export function AppShell({
                     href={item.href}
                     onClick={() => setMobileDrawerOpen(false)}
                     title={sidebarCollapsed ? item.label : undefined}
-                    className={`flex items-center justify-between gap-2 h-8 px-2.5 rounded-lg text-sm font-medium leading-none transition-colors ${
+                    className={`flex items-center justify-between gap-2 py-1.5 px-2.5 rounded-lg text-sm font-medium leading-normal transition-colors ${
                       sidebarCollapsed ? "md:justify-center md:px-0" : ""
                     } ${
                       item.active
@@ -315,7 +315,7 @@ export function AppShell({
                     <span className="flex items-center gap-2.5 min-w-0">
                       <Icon className="h-4 w-4 shrink-0" />
                       <span
-                        className={`truncate ${
+                        className={`leading-normal overflow-visible ${
                           sidebarCollapsed ? "md:hidden" : ""
                         }`}
                       >
@@ -395,119 +395,64 @@ export function AppShell({
         </div>
       </aside>
 
-      {/* Top Header Mobile / Tablet */}
-      <header className="md:hidden sticky top-0 z-30 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xs text-slate-900 dark:text-white border-b border-slate-200 dark:border-slate-800 px-3 h-14 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileDrawerOpen(true)}
-            aria-label="Abrir menú de navegación"
-            className="p-2 -ml-1 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-
-          <Link href="/dashboard" className="flex items-center gap-2 min-w-0">
-            <div className="h-7 w-7 rounded-lg bg-slate-950 border border-slate-200 dark:border-slate-800 overflow-hidden shrink-0">
-              <Image
-                src="/images/levo-isotipo.png"
-                alt="Levo"
-                width={28}
-                height={28}
-                className="h-full w-full object-cover"
-                priority
-              />
-            </div>
-            <span className="font-bold text-sm tracking-tight leading-none">
-              Levo
-            </span>
-          </Link>
-        </div>
-
-        <div className="flex items-center gap-1.5 shrink-0">
-          {isDemoMode && (
-            <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-              DEMO
-            </span>
-          )}
-          <ThemeToggle compact />
-          <Link
-            href="/login"
-            className="touch-target flex items-center justify-center rounded-lg px-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-          >
-            <Building2 className="h-4 w-4 mr-1 text-sky-600 dark:text-sky-400" />
-            {userEmail ? "Cuenta" : "Acceder"}
-          </Link>
-        </div>
-      </header>
-
       {/* Main Content */}
       <div
         className={`flex-1 flex flex-col min-w-0 pb-8 transition-[padding] duration-200 ${
           sidebarCollapsed ? "md:pl-[68px]" : "md:pl-64"
         }`}
       >
-        <div
-          className={`${
-            title || subtitle ? "block" : "hidden md:block"
-          } bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 lg:px-8 py-3.5 md:py-4`}
-        >
-          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              {/* Botón colapsar/expandir sidebar en escritorio */}
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed((prev) => !prev)}
-                title={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
-                aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
-                className="hidden md:inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
-              >
-                {sidebarCollapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" />
-                )}
-              </button>
+        {/* Top bar minimalista: toggle sidebar / hamburguesa, tema y píldora DEMO */}
+        <header className="sticky top-0 z-30 h-14 flex items-center justify-between px-4 md:px-6 lg:px-8 border-b border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-950/80 backdrop-blur-xs">
+          <div className="flex items-center">
+            <button
+              type="button"
+              onClick={() => setMobileDrawerOpen(true)}
+              aria-label="Abrir menú de navegación"
+              className="md:hidden p-2 -ml-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Menu className="h-5 w-5" />
+            </button>
 
-              {(title || subtitle) && (
-                <div
-                  className="hidden md:block h-6 w-px bg-slate-200 dark:bg-slate-800 shrink-0"
-                  aria-hidden="true"
-                />
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((prev) => !prev)}
+              title={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+              aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+              className="hidden md:inline-flex items-center justify-center p-1.5 -ml-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              {sidebarCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" />
               )}
-
-              {(title || subtitle) && (
-                <div className="min-w-0">
-                  {title && (
-                    <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight md:truncate">
-                      {title}
-                    </h1>
-                  )}
-                  {subtitle && (
-                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 md:truncate">
-                      {subtitle}
-                    </p>
-                  )}
-                </div>
-              )}
-            </div>
-
-            <div className="hidden md:flex items-center gap-2 shrink-0">
-              {isDemoMode && (
-                <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                  DEMO
-                </span>
-              )}
-              {perfil?.empresa?.nombre && (
-                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
-                  {perfil.empresa.nombre} · {getRolLabel(rol)}
-                </span>
-              )}
-            </div>
+            </button>
           </div>
-        </div>
 
-        <main className="flex-1 px-4 py-4 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
+          <div className="flex items-center gap-2 shrink-0">
+            <ThemeToggle compact />
+            {isDemoMode && (
+              <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                DEMO
+              </span>
+            )}
+          </div>
+        </header>
+
+        <main className="flex-1 px-4 py-5 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
+          {(title || subtitle) && (
+            <div className="mb-6">
+              {title && (
+                <h1 className="text-2xl sm:text-[28px] font-semibold tracking-tight leading-tight text-slate-900 dark:text-white">
+                  {title}
+                </h1>
+              )}
+              {subtitle && (
+                <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  {subtitle}
+                </p>
+              )}
+            </div>
+          )}
           {children}
         </main>
       </div>
