@@ -509,11 +509,13 @@ export function ReportesClient({
                 No hay obras para mostrar.
               </p>
             ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
+              <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+                <table className="w-full min-w-[720px] text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400">
-                      <th className="py-2.5 pr-3 font-semibold">Obra</th>
+                    <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 py-2.5 px-3 font-semibold border-r border-slate-200 dark:border-slate-700">
+                        Obra
+                      </th>
                       <th className="py-2.5 px-3 font-semibold">Estado</th>
                       <th className="py-2.5 px-3 font-semibold text-right">
                         Real
@@ -530,7 +532,7 @@ export function ReportesClient({
                       <th className="py-2.5 px-3 font-semibold text-right">
                         Incidencias
                       </th>
-                      <th className="py-2.5 pl-3 text-right font-semibold">
+                      <th className="py-2.5 px-3 text-right font-semibold">
                         Detalle
                       </th>
                     </tr>
@@ -550,9 +552,9 @@ export function ReportesClient({
                         return (
                           <tr
                             key={obra.id}
-                            className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                            className="group bg-white dark:bg-slate-900 hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                           >
-                            <td className="py-3 pr-3">
+                            <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-2.5 px-3 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
                               <p className="font-semibold text-slate-900 dark:text-white">
                                 {obra.nombre}
                               </p>
@@ -560,20 +562,20 @@ export function ReportesClient({
                                 {resumen.instalados}/{resumen.total} elementos
                               </p>
                             </td>
-                            <td className="py-3 px-3">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${estadoMeta.badgeClass}`}
                               >
                                 {estadoMeta.label}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-right font-bold text-slate-900 dark:text-white tabular-nums">
+                            <td className="py-2.5 px-3 text-right font-bold text-slate-900 dark:text-white tabular-nums whitespace-nowrap">
                               {proyeccion.avanceActualPct}%
                             </td>
-                            <td className="py-3 px-3 text-right text-slate-600 dark:text-slate-300 tabular-nums">
+                            <td className="py-2.5 px-3 text-right text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
                               {proyeccion.avancePlanificadoHoyPct}%
                             </td>
-                            <td className="py-3 px-3">
+                            <td className="py-2.5 px-3 whitespace-nowrap">
                               <span
                                 className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border tabular-nums ${desvBadge}`}
                               >
@@ -586,7 +588,7 @@ export function ReportesClient({
                                       : "En plazo"}
                               </span>
                             </td>
-                            <td className="py-3 px-3 text-slate-600 dark:text-slate-300 tabular-nums">
+                            <td className="py-2.5 px-3 text-slate-600 dark:text-slate-300 tabular-nums whitespace-nowrap">
                               <span>{proyeccion.fechaEntregaIso}</span>
                               {proyeccion.fechaProyectadaIso && (
                                 <span className="block text-[11px] text-slate-400">
@@ -594,7 +596,7 @@ export function ReportesClient({
                                 </span>
                               )}
                             </td>
-                            <td className="py-3 px-3 text-right tabular-nums">
+                            <td className="py-2.5 px-3 text-right tabular-nums whitespace-nowrap">
                               <span
                                 className={`font-semibold ${
                                   incidenciasAbiertas > 0
@@ -605,7 +607,7 @@ export function ReportesClient({
                                 {incidenciasAbiertas}
                               </span>
                             </td>
-                            <td className="py-3 pl-3 text-right">
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap">
                               <Link
                                 href={`/obras/${obra.id}`}
                                 className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800"

@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   AlertTriangle,
   ArrowUpRight,
-  Clock,
   Filter,
   Search,
   X,
@@ -309,186 +308,116 @@ export function TablaRetrasos({
         </div>
       </div>
 
-      {/* Vista móvil/tablet en tarjetas */}
-      <div className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-        {filtrados.length === 0 ? (
-          <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-            No se encontraron elementos con los filtros seleccionados.
-          </div>
-        ) : (
-          filtrados.map((el) => {
-            const meta = ESTADO_META[el.estado];
-            const tipo = TIPO_META[el.tipo];
-            const obra = proyectoMap.get(el.proyecto_id);
-            return (
-              <div key={el.id} className="p-4 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-slate-900 dark:text-white text-sm">
-                        {el.codigo}
-                      </span>
-                      <span className="text-xs px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-medium">
-                        {tipo.label}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                      {el.piso}
-                      {el.departamento ? ` · ${el.departamento}` : ""} ·{" "}
-                      {el.zona} · {el.dimensiones}
-                    </p>
-                    {obra && (
-                      <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                        {obra.nombre}
-                      </p>
-                    )}
-                  </div>
-
-                  <span
-                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-semibold border ${meta.badgeClass}`}
-                  >
-                    <span className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`} />
-                    {meta.label}
-                  </span>
-                </div>
-
-                {(el.motivo_retraso || el.dias_retraso > 0) && (
-                  <div className="flex items-start gap-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">
-                    <Clock className="h-4 w-4 shrink-0 mt-0.5 text-rose-600 dark:text-rose-400" />
-                    <div>
-                      <span className="font-semibold">
-                        {el.dias_retraso > 0 ? `${el.dias_retraso} días de retraso` : "Observación"}
-                      </span>
-                      {el.motivo_retraso && (
-                        <p className="text-rose-700 dark:text-rose-300">
-                          {el.motivo_retraso}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                )}
-
-                <div className="flex items-center justify-between pt-1 text-xs">
-                  <span className="text-slate-600 dark:text-slate-400 truncate">
-                    {el.responsable || "Sin responsable"}
-                  </span>
-                  <Link
-                    href={`/obras/${el.proyecto_id}?elemento=${el.id}`}
-                    className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300"
-                  >
-                    Ver en plano
-                    <ArrowUpRight className="h-3.5 w-3.5" />
-                  </Link>
-                </div>
-              </div>
-            );
-          })
-        )}
-      </div>
-
-      {/* Vista escritorio en tabla */}
-      <div className="hidden md:block overflow-x-auto">
-        <table className="w-full text-left border-collapse">
-          <thead>
-            <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
-              <th className="py-3 px-4">Elemento</th>
-              <th className="py-3 px-4">Ubicación</th>
-              <th className="py-3 px-4">Estado</th>
-              <th className="py-3 px-4">Responsable</th>
-              <th className="py-3 px-4">Retraso / Motivo</th>
-              <th className="py-3 px-4">Prog.</th>
-              <th className="py-3 px-4 text-right">Acción</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
-            {filtrados.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="py-10 text-center text-slate-500 dark:text-slate-400">
-                  No se encontraron elementos con los filtros seleccionados.
-                </td>
+      {/* Tabla real en escritorio y smartphone con scroll horizontal y 1ra columna fija */}
+      <div className="p-4 pt-3 sm:p-5 sm:pt-3">
+        <div className="w-full overflow-x-auto rounded-lg border border-slate-200 dark:border-slate-800">
+          <table className="w-full min-w-[740px] text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider whitespace-nowrap">
+                <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 py-2.5 px-3 border-r border-slate-200 dark:border-slate-700">
+                  Elemento
+                </th>
+                <th className="py-2.5 px-3">Ubicación</th>
+                <th className="py-2.5 px-3">Estado</th>
+                <th className="py-2.5 px-3">Responsable</th>
+                <th className="py-2.5 px-3">Retraso / Motivo</th>
+                <th className="py-2.5 px-3">Prog.</th>
+                <th className="py-2.5 px-3 text-right">Acción</th>
               </tr>
-            ) : (
-              filtrados.map((el) => {
-                const meta = ESTADO_META[el.estado];
-                const tipo = TIPO_META[el.tipo];
-                const obra = proyectoMap.get(el.proyecto_id);
-                return (
-                  <tr
-                    key={el.id}
-                    className="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors"
+            </thead>
+            <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs sm:text-sm">
+              {filtrados.length === 0 ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="py-10 text-center text-sm text-slate-500 dark:text-slate-400"
                   >
-                    <td className="py-3 px-4">
-                      <div className="font-semibold text-slate-900 dark:text-white">
-                        {el.codigo}{" "}
-                        <span className="text-xs font-normal text-slate-500 dark:text-slate-400">
-                          ({tipo.label})
-                        </span>
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400">
-                        {el.dimensiones}
-                      </div>
-                    </td>
-                    <td className="py-3 px-4">
-                      <div className="font-medium text-slate-800 dark:text-slate-200">
-                        {el.piso}
-                        {el.departamento ? ` · ${el.departamento}` : ""} ·{" "}
-                        {el.zona}
-                      </div>
-                      {obra && (
-                        <div className="text-xs text-slate-400 dark:text-slate-500">
-                          {obra.nombre}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold border ${meta.badgeClass}`}
-                      >
-                        <span
-                          className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
-                        />
-                        {meta.label}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 text-slate-700 dark:text-slate-300 text-xs">
-                      {el.responsable || "Sin asignar"}
-                    </td>
-                    <td className="py-3 px-4 max-w-xs">
-                      {el.dias_retraso > 0 || el.motivo_retraso ? (
-                        <div className="text-xs">
-                          {el.dias_retraso > 0 && (
-                            <span className="inline-block font-semibold text-rose-700 dark:text-rose-400 mr-1.5">
-                              +{el.dias_retraso}d
-                            </span>
-                          )}
-                          <span className="text-slate-700 dark:text-slate-300">
-                            {el.motivo_retraso || "Retraso reportado"}
+                    No se encontraron elementos con los filtros seleccionados.
+                  </td>
+                </tr>
+              ) : (
+                filtrados.map((el) => {
+                  const meta = ESTADO_META[el.estado];
+                  const tipo = TIPO_META[el.tipo];
+                  const obra = proyectoMap.get(el.proyecto_id);
+                  return (
+                    <tr
+                      key={el.id}
+                      className="group bg-white dark:bg-slate-900 hover:bg-slate-50/80 dark:hover:bg-slate-800/60 transition-colors"
+                    >
+                      <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 group-hover:bg-slate-50 dark:group-hover:bg-slate-800 py-2.5 px-3 border-r border-slate-100 dark:border-slate-800 whitespace-nowrap">
+                        <div className="font-semibold text-slate-900 dark:text-white">
+                          {el.codigo}{" "}
+                          <span className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                            ({tipo.label})
                           </span>
                         </div>
-                      ) : (
-                        <span className="text-xs text-slate-400 dark:text-slate-500">
-                          En plazo
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {el.dimensiones}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-medium text-slate-800 dark:text-slate-200">
+                          {el.piso}
+                          {el.departamento ? ` · ${el.departamento}` : ""} ·{" "}
+                          {el.zona}
+                        </div>
+                        {obra && (
+                          <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                            {obra.nombre}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                          />
+                          {meta.label}
                         </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
-                      {el.fecha_programada ?? "—"}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <Link
-                        href={`/obras/${el.proyecto_id}?elemento=${el.id}`}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 transition-colors"
-                      >
-                        Ir al plano
-                        <ArrowUpRight className="h-3.5 w-3.5" />
-                      </Link>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                      </td>
+                      <td className="py-2.5 px-3 text-slate-700 dark:text-slate-300 text-xs whitespace-nowrap">
+                        {el.responsable || "Sin asignar"}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-xs">
+                        {el.dias_retraso > 0 || el.motivo_retraso ? (
+                          <div className="text-xs">
+                            {el.dias_retraso > 0 && (
+                              <span className="inline-block font-semibold text-rose-700 dark:text-rose-400 mr-1.5 whitespace-nowrap">
+                                +{el.dias_retraso}d
+                              </span>
+                            )}
+                            <span className="text-slate-700 dark:text-slate-300">
+                              {el.motivo_retraso || "Retraso reportado"}
+                            </span>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-slate-400 dark:text-slate-500 whitespace-nowrap">
+                            En plazo
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap tabular-nums">
+                        {el.fecha_programada ?? "—"}
+                      </td>
+                      <td className="py-2.5 px-3 text-right whitespace-nowrap">
+                        <Link
+                          href={`/obras/${el.proyecto_id}?elemento=${el.id}`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-xs font-semibold text-sky-700 dark:text-sky-300 bg-sky-50 dark:bg-sky-950/60 hover:bg-sky-100 dark:hover:bg-sky-900/60 border border-sky-200 dark:border-sky-800 transition-colors"
+                        >
+                          Ir al plano
+                          <ArrowUpRight className="h-3.5 w-3.5" />
+                        </Link>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
     </section>
   );

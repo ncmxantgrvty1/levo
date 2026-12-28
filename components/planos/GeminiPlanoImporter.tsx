@@ -629,11 +629,13 @@ export function GeminiPlanoImporter({
               ))}
             </datalist>
 
-            <div className="border border-slate-200 dark:border-slate-700 rounded-xl overflow-x-auto">
+            <div className="w-full border border-slate-200 dark:border-slate-700 rounded-lg overflow-x-auto">
               <table className="w-full min-w-[860px] border-collapse text-xs">
                 <thead>
-                  <tr className="bg-slate-50 dark:bg-slate-800/80 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 text-left">
-                    <th className="p-2 w-9 text-center">Inc.</th>
+                  <tr className="bg-slate-50 dark:bg-slate-800 border-b border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 text-left whitespace-nowrap">
+                    <th className="sticky left-0 z-10 bg-slate-50 dark:bg-slate-800 p-2 w-9 text-center border-r border-slate-200 dark:border-slate-700">
+                      Inc.
+                    </th>
                     <th className="p-2 w-24">Código *</th>
                     <th className="p-2 w-32">Tipo</th>
                     <th className="p-2 w-24">Piso</th>
