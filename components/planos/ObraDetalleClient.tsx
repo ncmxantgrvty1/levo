@@ -19,6 +19,7 @@ import {
   Loader2,
   MapPin,
   Move,
+  Pencil,
   Plus,
   Search,
   Sparkles,
@@ -48,7 +49,7 @@ import {
   updateElementoEstado as updateDemoElementoEstado,
   updateElementoUbicacion as updateDemoElementoUbicacion,
   updatePlanoArchivo as updateDemoPlanoArchivo,
-  updateProyectoCliente as updateDemoProyectoCliente,
+  updateDemoProyecto,
 } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import { archivePreviousPlanoVersion } from "@/lib/supabase/plano-versiones";
@@ -71,6 +72,7 @@ import {
   type Cliente,
   type Elemento,
   type EstadoElemento,
+  type EstadoProyecto,
   type GeminiElementoSugerido,
   type HistorialElemento,
   type Incidencia,
@@ -170,7 +172,17 @@ export function ObraDetalleClient({
   const [personalCatalog, setPersonalCatalog] = useState<Personal[]>(personal);
   const [asignacionesObra, setAsignacionesObra] =
     useState<AsignacionPersonal[]>(asignaciones);
-  const [savingClienteLink, setSavingClienteLink] = useState(false);
+  const [editObraOpen, setEditObraOpen] = useState(false);
+  const [savingObraEdit, setSavingObraEdit] = useState(false);
+  const [editObraForm, setEditObraForm] = useState({
+    nombre: proyecto.nombre,
+    ubicacion: proyecto.ubicacion,
+    clienteId: proyecto.cliente_id ?? "",
+    clienteNombre: proyecto.cliente,
+    fechaInicio: proyecto.fecha_inicio ?? "",
+    fechaEntrega: proyecto.fecha_entrega_estimada ?? "",
+    estado: proyecto.estado as EstadoProyecto,
+  });
   const [planosList, setPlanosList] = useState<Plano[]>(() =>
     sortPlanosPorPiso(planos)
   );
@@ -1159,25 +1171,51 @@ export function ObraDetalleClient({
     );
   }, [clientesCatalog, proyectoActivo.cliente_id, proyectoActivo.cliente]);
 
-  async function handleChangeClienteVinculado(newClienteId: string) {
-    const found = clientesCatalog.find((c) => c.id === newClienteId) ?? null;
-    const nextClienteId = found ? found.id : null;
-    const nextClienteNombre = found ? found.razon_social : proyectoActivo.cliente;
+  function openEditObraModal() {
+    setEditObraForm({
+      nombre: proyectoActivo.nombre,
+      ubicacion: proyectoActivo.ubicacion,
+      clienteId: proyectoActivo.cliente_id ?? clienteVinculado?.id ?? "",
+      clienteNombre: proyectoActivo.cliente,
+      fechaInicio: proyectoActivo.fecha_inicio ?? "",
+      fechaEntrega: proyectoActivo.fecha_entrega_estimada ?? "",
+      estado: proyectoActivo.estado,
+    });
+    setEditObraOpen(true);
+  }
+
+  async function handleSaveObraEdit(e: React.FormEvent) {
+    e.preventDefault();
+    const cleanNombre = editObraForm.nombre.trim();
+    const cleanUbicacion = editObraForm.ubicacion.trim();
+    if (!cleanNombre || !cleanUbicacion) return;
+
+    const foundCliente =
+      clientesCatalog.find((c) => c.id === editObraForm.clienteId) ?? null;
+    const nextClienteId = foundCliente ? foundCliente.id : null;
+    const nextClienteNombre = foundCliente
+      ? foundCliente.razon_social
+      : editObraForm.clienteNombre.trim() || proyectoActivo.cliente;
+
+    const patch = {
+      nombre: cleanNombre,
+      ubicacion: cleanUbicacion,
+      cliente_id: nextClienteId,
+      cliente: nextClienteNombre,
+      fecha_inicio: editObraForm.fechaInicio || null,
+      fecha_entrega_estimada: editObraForm.fechaEntrega || null,
+      estado: editObraForm.estado,
+    };
 
     if (isDemoMode) {
-      const updated = updateDemoProyectoCliente(
-        proyectoActivo.id,
-        nextClienteId,
-        nextClienteNombre
-      );
+      const updated = updateDemoProyecto(proyectoActivo.id, patch);
       if (updated) {
         setProyectoActivo(updated);
       }
+      setEditObraOpen(false);
       setStatusBanner({
         type: "success",
-        text: found
-          ? `Obra vinculada al cliente ${found.razon_social}.`
-          : "Vínculo de cliente CRM actualizado.",
+        text: "Datos de la obra actualizados (Modo Demo).",
       });
       return;
     }
@@ -1185,14 +1223,11 @@ export function ObraDetalleClient({
     const supabase = tryCreateBrowserClient();
     if (!supabase) return;
 
-    setSavingClienteLink(true);
+    setSavingObraEdit(true);
     try {
       const { data, error } = await supabase
         .from("proyectos")
-        .update({
-          cliente_id: nextClienteId,
-          cliente: nextClienteNombre,
-        })
+        .update(patch)
         .eq("id", proyectoActivo.id)
         .select()
         .single();
@@ -1201,21 +1236,20 @@ export function ObraDetalleClient({
         setStatusBanner({
           type: "error",
           text:
-            error?.message || "No se pudo actualizar el cliente de la obra.",
+            error?.message || "No se pudo actualizar la información de la obra.",
         });
         return;
       }
 
       setProyectoActivo(data as Proyecto);
+      setEditObraOpen(false);
       setStatusBanner({
         type: "success",
-        text: found
-          ? `Cliente actualizado a ${found.razon_social}.`
-          : "Vínculo de cliente CRM desvinculado.",
+        text: "Información de la obra actualizada.",
       });
       router.refresh();
     } finally {
-      setSavingClienteLink(false);
+      setSavingObraEdit(false);
     }
   }
 
@@ -1246,12 +1280,12 @@ export function ObraDetalleClient({
       subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
     >
       <div className="space-y-4">
-        {/* Cabecera móvil / acciones */}
+        {/* Cabecera superior limpia: ← Obras, estado y acceso rápido a editar */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Link
               href="/obras"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               Obras
@@ -1275,29 +1309,21 @@ export function ObraDetalleClient({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setNuevoNivelOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
-            >
-              <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-              Nuevo nivel
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setGeminiOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
-            >
-              <Sparkles className="h-4 w-4" />
-              Cuadro de vanos / Gemini
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={openEditObraModal}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+          >
+            <Pencil className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            Editar
+          </button>
         </div>
 
-        {/* Barra de pestañas de la ficha integral */}
-        <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-1.5 shadow-xs flex items-center gap-1 overflow-x-auto no-scrollbar">
+        {/* Barra de pestañas con subrayado limpio */}
+        <nav
+          aria-label="Secciones de la obra"
+          className="border-b border-slate-200 dark:border-slate-800 flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar"
+        >
           {[
             {
               key: "resumen" as const,
@@ -1306,7 +1332,7 @@ export function ObraDetalleClient({
             },
             {
               key: "planos" as const,
-              label: "Planos y Ubicaciones",
+              label: "Planos",
               icon: MapPin,
               count: planosOrdenados.length,
             },
@@ -1337,19 +1363,19 @@ export function ObraDetalleClient({
                 key={tab.key}
                 type="button"
                 onClick={() => setActiveTab(tab.key)}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-3.5 sm:py-2 rounded-xl text-xs font-semibold whitespace-nowrap shrink-0 transition-colors ${
+                className={`inline-flex items-center gap-1.5 pb-2.5 pt-1 text-xs sm:text-sm whitespace-nowrap shrink-0 border-b-2 transition-colors ${
                   active
-                    ? "bg-slate-900 dark:bg-sky-600 text-white shadow-2xs"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+                    ? "border-slate-900 dark:border-sky-400 text-slate-900 dark:text-white font-semibold"
+                    : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 font-medium"
                 }`}
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{tab.label}</span>
                 {typeof tab.count === "number" && (
                   <span
-                    className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
+                    className={`px-1.5 py-0.5 rounded-full text-[10px] font-semibold tabular-nums ${
                       active
-                        ? "bg-white/20 text-white"
+                        ? "bg-slate-900/10 dark:bg-sky-500/20 text-slate-900 dark:text-sky-300"
                         : tab.alert
                         ? "bg-rose-100 dark:bg-rose-950 text-rose-700 dark:text-rose-300"
                         : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
@@ -1361,7 +1387,7 @@ export function ObraDetalleClient({
               </button>
             );
           })}
-        </div>
+        </nav>
 
         {/* Banner de feedback */}
         {statusBanner && (
@@ -1393,179 +1419,193 @@ export function ObraDetalleClient({
         {/* TAB 1: RESUMEN */}
         {activeTab === "resumen" && (
           <div className="space-y-4">
-            {/* Ficha técnica general de la obra */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+            {/* Información general de la obra (1 sola tarjeta compacta) */}
+            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 px-4 py-3 shadow-xs">
               <div className="flex flex-wrap items-center justify-between gap-3">
-                <div>
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    Información general de la obra
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Cliente, fechas contractuales, niveles y responsables en
-                    campo
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setActiveTab("planos")}
-                  className="h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
-                >
-                  <MapPin className="h-3.5 w-3.5" />
-                  Abrir planos interactivos
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-slate-400">Cliente (CRM)</span>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs min-w-0">
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <span className="text-slate-400 dark:text-slate-500">
+                      Cliente:
+                    </span>
+                    <span className="font-semibold text-slate-900 dark:text-white truncate">
+                      {proyectoActivo.cliente}
+                    </span>
                     {clienteVinculado && (
                       <Link
                         href="/clientes"
-                        className="text-[10px] font-semibold text-sky-600 dark:text-sky-400 hover:underline"
+                        className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline shrink-0"
                       >
-                        {clienteVinculado.tipo_documento}:{" "}
-                        {clienteVinculado.numero_documento}
+                        ({clienteVinculado.tipo_documento}:{" "}
+                        {clienteVinculado.numero_documento})
                       </Link>
                     )}
                   </div>
-                  <select
-                    disabled={savingClienteLink}
-                    value={proyectoActivo.cliente_id ?? clienteVinculado?.id ?? ""}
-                    onChange={(e) => handleChangeClienteVinculado(e.target.value)}
-                    aria-label="Vincular cliente CRM"
-                    className="w-full h-8 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs font-semibold text-slate-900 dark:text-white disabled:opacity-60"
+
+                  <span
+                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
+                    aria-hidden="true"
                   >
-                    <option value="">{proyectoActivo.cliente} (Solo texto)</option>
-                    {clientesCatalog.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.razon_social} ({c.numero_documento})
-                      </option>
-                    ))}
-                  </select>
+                    ·
+                  </span>
+
+                  <div className="flex items-center gap-1.5 min-w-0">
+                    <MapPin className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="text-slate-700 dark:text-slate-300 truncate">
+                      {proyectoActivo.ubicacion}
+                    </span>
+                  </div>
+
+                  <span
+                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>
+
+                  <div className="flex items-center gap-1.5 tabular-nums">
+                    <CalendarClock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {proyectoActivo.fecha_inicio ?? "—"} →{" "}
+                      {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
+                    </span>
+                  </div>
+
+                  <span
+                    className="hidden sm:inline text-slate-300 dark:text-slate-700"
+                    aria-hidden="true"
+                  >
+                    ·
+                  </span>
+
+                  <div className="flex items-center gap-1.5">
+                    <Users className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                    <span className="font-medium text-slate-800 dark:text-slate-200">
+                      {planosOrdenados.length} niveles ·{" "}
+                      {responsablesUnicos.length} cuadrillas
+                    </span>
+                  </div>
                 </div>
 
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-                  <span className="text-slate-400 block">Ubicación</span>
-                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
-                    {proyectoActivo.ubicacion}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-                  <span className="text-slate-400 inline-flex items-center gap-1">
-                    <CalendarClock className="h-3 w-3" />
-                    Cronograma contractual
-                  </span>
-                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block tabular-nums">
-                    {proyectoActivo.fecha_inicio ?? "—"} →{" "}
-                    {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
-                  </span>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
-                  <span className="text-slate-400 inline-flex items-center gap-1">
-                    <Users className="h-3 w-3" />
-                    Cuadrillas / Niveles
-                  </span>
-                  <span className="font-semibold text-slate-900 dark:text-white mt-0.5 block">
-                    {responsablesUnicos.length} cuadrillas ·{" "}
-                    {planosOrdenados.length} niveles
-                  </span>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    onClick={openEditObraModal}
+                    className="h-8 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 inline-flex items-center gap-1.5 transition-colors"
+                  >
+                    <Pencil className="h-3 w-3" />
+                    Editar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("planos")}
+                    className="h-8 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 shadow-xs transition-colors"
+                  >
+                    <MapPin className="h-3.5 w-3.5" />
+                    Planos
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               </div>
             </section>
 
-            {/* Barra de avance ponderado */}
-            <EstadoProgressBar
-              elementos={elementos}
-              onSelectEstado={(est) => {
-                setEstadoFiltro(est);
-                setActiveTab("planos");
-              }}
-            />
+            {/* Fila 1: Gráfica Real vs Plan + Proyección (8 cols) y Avance por estado vertical (4 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              <div className="lg:col-span-8 min-w-0">
+                <AvanceProyeccionChart
+                  proyecto={proyectoActivo}
+                  elementos={elementos}
+                  historial={historial}
+                />
+              </div>
+              <div className="lg:col-span-4 min-w-0">
+                <EstadoProgressBar
+                  elementos={elementos}
+                  layout="vertical"
+                  onSelectEstado={(est) => {
+                    setEstadoFiltro(est);
+                    setActiveTab("planos");
+                  }}
+                />
+              </div>
+            </div>
 
-            {/* Gráfica de Avance Real vs Planificado + Proyección de Término */}
-            <AvanceProyeccionChart
-              proyecto={proyectoActivo}
-              elementos={elementos}
-              historial={historial}
-            />
+            {/* Fila 2: Carga por responsable (8 cols) y Equipo asignado (4 cols) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div className="lg:col-span-8 min-w-0">
+                <CargaResponsable
+                  elementos={elementos}
+                  personal={personalCatalog}
+                  asignaciones={asignacionesObra}
+                />
+              </div>
 
-            {/* Carga y avance por responsable */}
-            <CargaResponsable
-              elementos={elementos}
-              personal={personalCatalog}
-              asignaciones={asignacionesObra}
-            />
+              <section className="lg:col-span-4 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
+                      Equipo asignado a esta obra
+                    </h2>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Personal técnico vinculado
+                    </p>
+                  </div>
+                  <Link
+                    href="/equipo"
+                    className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline shrink-0"
+                  >
+                    Equipo →
+                  </Link>
+                </div>
 
-            {/* Equipo asignado a esta obra */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white">
-                    Equipo asignado a esta obra
-                  </h2>
-                  <p className="text-xs text-slate-500 dark:text-slate-400">
-                    Supervisores, instaladores y personal técnico vinculado
+                {asignacionesObra.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
+                    Sin asignaciones formales registradas todavía en esta obra.
                   </p>
-                </div>
-                <Link
-                  href="/equipo"
-                  className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline shrink-0"
-                >
-                  Gestionar en Equipo →
-                </Link>
-              </div>
-
-              {asignacionesObra.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
-                  Sin asignaciones formales registradas todavía en esta obra.
-                </p>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                  {asignacionesObra.map((asig) => {
-                    const persona = personalCatalog.find(
-                      (p) => p.id === asig.personal_id
-                    );
-                    const planoAsig = asig.plano_id
-                      ? planosList.find((pl) => pl.id === asig.plano_id)
-                      : null;
-                    if (!persona) return null;
-                    const areaMeta = AREA_PERSONAL_META[persona.area];
-                    return (
-                      <div
-                        key={asig.id}
-                        className="p-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 space-y-1 text-xs"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-900 dark:text-white truncate">
-                            {persona.nombre_completo}
-                          </span>
-                          <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${areaMeta.badgeClass}`}
-                          >
-                            {asig.rol_en_obra || areaMeta.label}
-                          </span>
-                        </div>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {persona.cuadrilla || persona.especialidad || areaMeta.label}
-                        </p>
-                        {(planoAsig || asig.departamento) && (
-                          <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300">
-                            {[planoAsig?.piso, asig.departamento]
-                              .filter(Boolean)
-                              .join(" · ")}
+                ) : (
+                  <div className="space-y-2">
+                    {asignacionesObra.map((asig) => {
+                      const persona = personalCatalog.find(
+                        (p) => p.id === asig.personal_id
+                      );
+                      const planoAsig = asig.plano_id
+                        ? planosList.find((pl) => pl.id === asig.plano_id)
+                        : null;
+                      if (!persona) return null;
+                      const areaMeta = AREA_PERSONAL_META[persona.area];
+                      return (
+                        <div
+                          key={asig.id}
+                          className="p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/60 dark:bg-slate-800/50 space-y-1 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-bold text-slate-900 dark:text-white truncate">
+                              {persona.nombre_completo}
+                            </span>
+                            <span
+                              className={`px-2 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${areaMeta.badgeClass}`}
+                            >
+                              {asig.rol_en_obra || areaMeta.label}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {persona.cuadrilla ||
+                              persona.especialidad ||
+                              areaMeta.label}
                           </p>
-                        )}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
+                          {(planoAsig || asig.departamento) && (
+                            <p className="text-[11px] font-medium text-sky-700 dark:text-sky-300 truncate">
+                              {[planoAsig?.piso, asig.departamento]
+                                .filter(Boolean)
+                                .join(" · ")}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
           </div>
         )}
 
@@ -1701,15 +1741,35 @@ export function ObraDetalleClient({
                   )}
                 </div>
 
-                <div className="relative sm:w-64">
-                  <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Buscar código, dpto., zona..."
-                    className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
-                  />
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <div className="relative w-full sm:w-56">
+                    <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={search}
+                      onChange={(e) => setSearch(e.target.value)}
+                      placeholder="Buscar código, dpto., zona..."
+                      className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setNuevoNivelOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
+                  >
+                    <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                    Nuevo nivel
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setGeminiOpen(true)}
+                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
+                  >
+                    <Sparkles className="h-4 w-4" />
+                    Cuadro de vanos / Gemini
+                  </button>
                 </div>
               </div>
 
@@ -2500,6 +2560,183 @@ export function ObraDetalleClient({
               >
                 {replacingFile && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                 Guardar nueva versión
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal para editar información general de la obra */}
+      {editObraOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <form
+            onSubmit={handleSaveObraEdit}
+            className="w-full max-w-lg rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-2xl p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                  Editar información de la obra
+                </h3>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  {proyectoActivo.codigo} · Datos generales, cliente y
+                  cronograma
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditObraOpen(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Nombre de la obra
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editObraForm.nombre}
+                  onChange={(e) =>
+                    setEditObraForm((f) => ({ ...f, nombre: e.target.value }))
+                  }
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Ubicación
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={editObraForm.ubicacion}
+                  onChange={(e) =>
+                    setEditObraForm((f) => ({
+                      ...f,
+                      ubicacion: e.target.value,
+                    }))
+                  }
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Cliente (CRM)
+                  </label>
+                  <select
+                    value={editObraForm.clienteId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      const found = clientesCatalog.find(
+                        (c) => c.id === nextId
+                      );
+                      setEditObraForm((f) => ({
+                        ...f,
+                        clienteId: nextId,
+                        clienteNombre: found
+                          ? found.razon_social
+                          : f.clienteNombre,
+                      }));
+                    }}
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    <option value="">
+                      {editObraForm.clienteNombre || "Solo texto"}
+                    </option>
+                    {clientesCatalog.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.razon_social} ({c.numero_documento})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Estado contractual
+                  </label>
+                  <select
+                    value={editObraForm.estado}
+                    onChange={(e) =>
+                      setEditObraForm((f) => ({
+                        ...f,
+                        estado: e.target.value as EstadoProyecto,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  >
+                    {Object.entries(PROYECTO_ESTADO_META).map(([key, meta]) => (
+                      <option key={key} value={key}>
+                        {meta.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Fecha de inicio
+                  </label>
+                  <input
+                    type="date"
+                    value={editObraForm.fechaInicio}
+                    onChange={(e) =>
+                      setEditObraForm((f) => ({
+                        ...f,
+                        fechaInicio: e.target.value,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                    Entrega estimada
+                  </label>
+                  <input
+                    type="date"
+                    value={editObraForm.fechaEntrega}
+                    onChange={(e) =>
+                      setEditObraForm((f) => ({
+                        ...f,
+                        fechaEntrega: e.target.value,
+                      }))
+                    }
+                    className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 pt-2">
+              <button
+                type="button"
+                disabled={savingObraEdit}
+                onClick={() => setEditObraOpen(false)}
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Cancelar
+              </button>
+              <button
+                type="submit"
+                disabled={savingObraEdit}
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-50"
+              >
+                {savingObraEdit && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                Guardar cambios
               </button>
             </div>
           </form>

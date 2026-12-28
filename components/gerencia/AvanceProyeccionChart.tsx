@@ -169,7 +169,7 @@ export function AvanceProyeccionChart({
   const velocidadSemanal = Number((proyeccion.velocidadDiariaPct * 7).toFixed(1));
 
   return (
-    <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
+    <section className="h-full flex flex-col justify-between bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3 min-w-0">
           <div className="h-9 w-9 rounded-xl bg-sky-50 dark:bg-sky-950 border border-sky-200 dark:border-sky-800 flex items-center justify-center text-sky-600 dark:text-sky-400 shrink-0">
@@ -277,7 +277,7 @@ export function AvanceProyeccionChart({
             <ResponsiveContainer width="100%" height="100%">
               <LineChart
                 data={proyeccion.serie}
-                margin={{ top: 10, right: 16, left: 0, bottom: 4 }}
+                margin={{ top: 6, right: 16, left: 0, bottom: 4 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
                 <XAxis
@@ -323,9 +323,12 @@ export function AvanceProyeccionChart({
                   ]}
                 />
                 <Legend
+                  verticalAlign="top"
+                  align="right"
+                  iconType="plainline"
                   wrapperStyle={{
-                    fontSize: "12px",
-                    paddingTop: "8px",
+                    fontSize: "11px",
+                    paddingBottom: "8px",
                     color: isDark ? "#cbd5e1" : "#334155",
                   }}
                 />
@@ -354,7 +357,7 @@ export function AvanceProyeccionChart({
                     strokeOpacity={0.65}
                     label={{
                       value: "Entrega",
-                      position: "insideTopRight",
+                      position: "insideBottomRight",
                       fill: isDark ? "#cbd5e1" : "#334155",
                       fontSize: 10,
                       fontWeight: 600,

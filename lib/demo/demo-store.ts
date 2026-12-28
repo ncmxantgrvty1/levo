@@ -295,6 +295,39 @@ export function updateProyectoCliente(
   return updated;
 }
 
+export function updateDemoProyecto(
+  proyectoId: string,
+  patch: Partial<
+    Pick<
+      Proyecto,
+      | "nombre"
+      | "ubicacion"
+      | "cliente"
+      | "cliente_id"
+      | "fecha_inicio"
+      | "fecha_entrega_estimada"
+      | "estado"
+    >
+  >
+): Proyecto | null {
+  const state = loadDemoState();
+  const target = state.proyectos.find((p) => p.id === proyectoId);
+  if (!target) return null;
+
+  const updated: Proyecto = {
+    ...target,
+    ...patch,
+    updated_at: new Date().toISOString(),
+  };
+
+  saveDemoState({
+    ...state,
+    proyectos: state.proyectos.map((p) => (p.id === proyectoId ? updated : p)),
+  });
+
+  return updated;
+}
+
 export interface CreateDemoPlanoInput {
   id?: string;
   proyecto_id: string;
