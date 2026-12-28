@@ -231,19 +231,6 @@ export function AppShell({
             </div>
           </Link>
 
-          {/* Botón colapsar/expandir en escritorio */}
-          <button
-            type="button"
-            onClick={() => setSidebarCollapsed((prev) => !prev)}
-            title={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
-            aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
-            className={`hidden md:inline-flex p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors ${
-              sidebarCollapsed ? "md:hidden" : ""
-            }`}
-          >
-            <PanelLeftClose className="h-4 w-4" />
-          </button>
-
           {/* Botón cerrar en móvil */}
           <button
             type="button"
@@ -254,21 +241,6 @@ export function AppShell({
             <X className="h-5 w-5" />
           </button>
         </div>
-
-        {/* Botón expandir cuando está colapsado en escritorio */}
-        {sidebarCollapsed && (
-          <div className="hidden md:flex justify-center py-2 border-b border-slate-200 dark:border-slate-800/80">
-            <button
-              type="button"
-              onClick={() => setSidebarCollapsed(false)}
-              title="Expandir menú"
-              aria-label="Expandir menú"
-              className="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-            >
-              <PanelLeftOpen className="h-4 w-4" />
-            </button>
-          </div>
-        )}
 
         <nav className="flex-1 overflow-y-auto px-2.5 py-3">
           {/* Grupo 1: Operaciones */}
@@ -446,14 +418,9 @@ export function AppShell({
                 priority
               />
             </div>
-            <div className="leading-tight min-w-0">
-              <span className="font-bold text-sm tracking-tight">Levo</span>
-              {title && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate max-w-[150px]">
-                  {title}
-                </p>
-              )}
-            </div>
+            <span className="font-bold text-sm tracking-tight leading-none">
+              Levo
+            </span>
           </Link>
         </div>
 
@@ -480,36 +447,65 @@ export function AppShell({
           sidebarCollapsed ? "md:pl-[68px]" : "md:pl-64"
         }`}
       >
-        {(title || subtitle) && (
-          <div className="hidden md:block bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 lg:px-8 py-4">
-            <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
-              <div className="min-w-0">
-                {title && (
-                  <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight truncate">
-                    {title}
-                  </h1>
+        <div
+          className={`${
+            title || subtitle ? "block" : "hidden md:block"
+          } bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 md:px-6 lg:px-8 py-3.5 md:py-4`}
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-4">
+            <div className="flex items-center gap-3 min-w-0">
+              {/* Botón colapsar/expandir sidebar en escritorio */}
+              <button
+                type="button"
+                onClick={() => setSidebarCollapsed((prev) => !prev)}
+                title={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+                aria-label={sidebarCollapsed ? "Expandir menú" : "Colapsar menú"}
+                className="hidden md:inline-flex items-center justify-center p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+              >
+                {sidebarCollapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" />
                 )}
-                {subtitle && (
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 truncate">
-                    {subtitle}
-                  </p>
-                )}
-              </div>
-              <div className="flex items-center gap-2 shrink-0">
-                {isDemoMode && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                    DEMO
-                  </span>
-                )}
-                {perfil?.empresa?.nombre && (
-                  <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
-                    {perfil.empresa.nombre} · {getRolLabel(rol)}
-                  </span>
-                )}
-              </div>
+              </button>
+
+              {(title || subtitle) && (
+                <div
+                  className="hidden md:block h-6 w-px bg-slate-200 dark:bg-slate-800 shrink-0"
+                  aria-hidden="true"
+                />
+              )}
+
+              {(title || subtitle) && (
+                <div className="min-w-0">
+                  {title && (
+                    <h1 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight md:truncate">
+                      {title}
+                    </h1>
+                  )}
+                  {subtitle && (
+                    <p className="text-sm text-slate-500 dark:text-slate-400 mt-0.5 md:truncate">
+                      {subtitle}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="hidden md:flex items-center gap-2 shrink-0">
+              {isDemoMode && (
+                <span className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                  DEMO
+                </span>
+              )}
+              {perfil?.empresa?.nombre && (
+                <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300">
+                  {perfil.empresa.nombre} · {getRolLabel(rol)}
+                </span>
+              )}
             </div>
           </div>
-        )}
+        </div>
 
         <main className="flex-1 px-4 py-4 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
           {children}
