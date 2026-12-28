@@ -2,7 +2,6 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   ArrowRight,
@@ -11,16 +10,12 @@ import {
   CalendarClock,
   CheckCircle2,
   Clock,
-  FileDown,
   Filter,
   History,
   Layers,
-  Loader2,
-  Plus,
   TrendingUp,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
-import { NuevaObraModal } from "@/components/gerencia/NuevaObraModal";
 import { DEMO_UPDATED_EVENT, loadDemoState } from "@/lib/demo/demo-store";
 import {
   getEstadoMeta,
@@ -36,7 +31,6 @@ import {
   calcularProyeccionObra,
   calcularResumenAvance,
 } from "@/lib/utils/avance";
-import { exportReporteGerencialPdf } from "@/lib/utils/pdf-report";
 
 interface DashboardClientProps {
   proyectos: Proyecto[];
@@ -75,22 +69,17 @@ export function DashboardClient({
   planos = [],
   elementos,
   historial = [],
-  clientes = [],
   isDemoMode,
   userEmail,
   perfil,
 }: DashboardClientProps) {
-  const router = useRouter();
   const [referenceDate] = useState<Date>(() => new Date());
   const [proyectosList, setProyectosList] = useState<Proyecto[]>(proyectos);
   const [planosList, setPlanosList] = useState<Plano[]>(planos);
   const [elementosList, setElementosList] = useState<Elemento[]>(elementos);
   const [historialList, setHistorialList] =
     useState<HistorialElemento[]>(historial);
-  const [clientesList, setClientesList] = useState<Cliente[]>(clientes);
   const [periodo, setPeriodo] = useState<PeriodoFiltro>("30d");
-  const [nuevaObraOpen, setNuevaObraOpen] = useState(false);
-  const [exportingPdf, setExportingPdf] = useState(false);
 
   useEffect(() => {
     if (!isDemoMode) return;
@@ -101,7 +90,6 @@ export function DashboardClient({
       setPlanosList(state.planos);
       setElementosList(state.elementos);
       setHistorialList(state.historial);
-      setClientesList(state.clientes);
     };
 
     syncFromDemo();
@@ -240,29 +228,6 @@ export function DashboardClient({
       );
   }, [analisisObras]);
 
-  function handleObraCreada(nuevaObra: Proyecto) {
-    setProyectosList((prev) => [nuevaObra, ...prev]);
-    setNuevaObraOpen(false);
-    router.push(`/obras/${nuevaObra.id}`);
-    router.refresh();
-  }
-
-  function handleExportPdf() {
-    setExportingPdf(true);
-    try {
-      exportReporteGerencialPdf({
-        empresaNombre: perfil?.empresa?.nombre ?? null,
-        isDemoMode,
-        proyectos: proyectosList,
-        planos: planosList,
-        elementos: elementosList,
-        historial: historialList,
-      });
-    } finally {
-      setExportingPdf(false);
-    }
-  }
-
   return (
     <AppShell
       isDemoMode={isDemoMode}
@@ -272,72 +237,6 @@ export function DashboardClient({
       subtitle="Panorama consolidado de avance, riesgos de entrega y actividad operativa"
     >
       <div className="space-y-5">
-        {/* Barra ejecutiva de acciones y filtro por período */}
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
-              <Filter className="h-3.5 w-3.5" />
-              Período de actividad:
-            </span>
-            <div className="inline-flex rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
-              {PERIODOS.map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  onClick={() => setPeriodo(item.value)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-                    periodo === item.value
-                      ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
-                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
-                  }`}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-            <span className="text-[11px] text-slate-500 dark:text-slate-400 ml-1 tabular-nums">
-              {kpis.movimientosPeriodo}{" "}
-              {kpis.movimientosPeriodo === 1 ? "movimiento" : "movimientos"} en
-              el período
-            </span>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {proyectosList.length > 0 && (
-              <button
-                type="button"
-                disabled={exportingPdf}
-                onClick={handleExportPdf}
-                className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
-              >
-                {exportingPdf ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
-                ) : (
-                  <FileDown className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                )}
-                Exportar Reporte Gerencial (PDF)
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setNuevaObraOpen(true)}
-              className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
-            >
-              <Plus className="h-4 w-4" />
-              Nueva obra
-            </button>
-
-            <Link
-              href="/obras"
-              className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
-            >
-              Ver portafolio
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-        </div>
-
         {/* Estado vacío si la empresa aún no registra obras */}
         {proyectosList.length === 0 ? (
           <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 sm:p-10 text-center shadow-xs">
@@ -347,21 +246,20 @@ export function DashboardClient({
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
               {perfil?.empresa?.nombre
                 ? `Bienvenido a ${perfil.empresa.nombre}.`
-                : "Bienvenido a levo."}
+                : "Bienvenido a Levo."}
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-300 mt-1.5 max-w-lg mx-auto">
-              Aún no tienes obras registradas — crea tu primera obra para
-              comenzar el control de carpintería y seguimiento en obra.
+              Aún no tienes obras registradas — crea tu primera obra en el
+              portafolio para comenzar el control en obra.
             </p>
             <div className="mt-5">
-              <button
-                type="button"
-                onClick={() => setNuevaObraOpen(true)}
-                className="h-11 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
+              <Link
+                href="/obras"
+                className="h-10 px-5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-sm font-semibold inline-flex items-center justify-center gap-2 shadow-xs transition-colors"
               >
-                <Plus className="h-4 w-4" />
-                Nueva obra
-              </button>
+                Ir a Obras
+                <ArrowRight className="h-4 w-4" />
+              </Link>
             </div>
           </section>
         ) : (
@@ -657,9 +555,9 @@ export function DashboardClient({
 
             {/* Actividad reciente real desde historial_elementos */}
             <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
-                  <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300">
+                  <div className="h-8 w-8 rounded-xl bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 flex items-center justify-center text-slate-700 dark:text-slate-300 shrink-0">
                     <History className="h-4 w-4" />
                   </div>
                   <div>
@@ -667,17 +565,41 @@ export function DashboardClient({
                       Actividad reciente en obra
                     </h2>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
-                      Últimos registros de avance, liberaciones y observaciones
-                      (según período seleccionado)
+                      {kpis.movimientosPeriodo}{" "}
+                      {kpis.movimientosPeriodo === 1
+                        ? "movimiento"
+                        : "movimientos"}{" "}
+                      en el período seleccionado
                     </p>
                   </div>
                 </div>
-                <Link
-                  href="/seguimiento"
-                  className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline"
-                >
-                  Ir a Seguimiento completo
-                </Link>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <div className="inline-flex items-center gap-1 rounded-xl bg-slate-100 dark:bg-slate-800 p-1">
+                    <Filter className="h-3.5 w-3.5 text-slate-400 ml-1.5 mr-0.5 hidden sm:block" />
+                    {PERIODOS.map((item) => (
+                      <button
+                        key={item.value}
+                        type="button"
+                        onClick={() => setPeriodo(item.value)}
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold whitespace-nowrap transition-colors ${
+                          periodo === item.value
+                            ? "bg-white dark:bg-slate-700 text-slate-900 dark:text-white shadow-2xs"
+                            : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                        }`}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  <Link
+                    href="/seguimiento"
+                    className="text-xs font-semibold text-sky-600 dark:text-sky-400 hover:underline whitespace-nowrap"
+                  >
+                    Ver todo →
+                  </Link>
+                </div>
               </div>
 
               {historialFiltrado.length === 0 ? (
@@ -766,14 +688,6 @@ export function DashboardClient({
           </>
         )}
       </div>
-
-      <NuevaObraModal
-        isOpen={nuevaObraOpen}
-        isDemoMode={isDemoMode}
-        clientes={clientesList}
-        onClose={() => setNuevaObraOpen(false)}
-        onCreated={handleObraCreada}
-      />
     </AppShell>
   );
 }

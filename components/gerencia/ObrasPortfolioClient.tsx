@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -225,44 +226,46 @@ export function ObrasPortfolioClient({
       <div className="space-y-4">
         {/* Barra superior de búsqueda y acciones */}
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 sm:max-w-xs">
-              <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <div className="flex items-center gap-1.5">
+            <div className="relative flex-1 min-w-0">
+              <Search className="h-4 w-4 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Buscar código, obra, cliente..."
-                className="w-full h-10 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-full h-9 pl-8 pr-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
-              {proyectosList.length > 0 && (
-                <button
-                  type="button"
-                  disabled={exportingPdf}
-                  onClick={handleExportPdf}
-                  className="h-10 px-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors disabled:opacity-60"
-                >
-                  {exportingPdf ? (
-                    <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
-                  ) : (
-                    <FileDown className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  )}
-                  Exportar PDF
-                </button>
-              )}
-
+            {proyectosList.length > 0 && (
               <button
                 type="button"
-                onClick={() => setNuevaObraOpen(true)}
-                className="h-10 px-4 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-semibold inline-flex items-center justify-center gap-1.5 shadow-xs transition-colors"
+                disabled={exportingPdf}
+                onClick={handleExportPdf}
+                title="Exportar PDF"
+                aria-label="Exportar PDF"
+                className="h-9 px-2.5 sm:px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-xs transition-colors disabled:opacity-60"
               >
-                <Plus className="h-4 w-4" />
-                Nueva obra
+                {exportingPdf ? (
+                  <Loader2 className="h-4 w-4 animate-spin text-sky-600" />
+                ) : (
+                  <FileDown className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                )}
+                <span className="hidden sm:inline">Exportar PDF</span>
               </button>
-            </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setNuevaObraOpen(true)}
+              title="Nueva obra"
+              aria-label="Nueva obra"
+              className="h-9 px-2.5 sm:px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 shadow-xs transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+              <span className="hidden sm:inline">Nueva obra</span>
+            </button>
           </div>
 
           {/* Pestañas por estado de obra + filtros de riesgo */}
@@ -351,103 +354,113 @@ export function ObrasPortfolioClient({
                 const estadoMeta =
                   PROYECTO_ESTADO_META[proyecto.estado] ??
                   PROYECTO_ESTADO_META.en_ejecucion;
+                const planoImagen = planosList.find(
+                  (pl) =>
+                    pl.proyecto_id === proyecto.id &&
+                    Boolean(pl.archivo_url) &&
+                    pl.archivo_tipo !== "pdf" &&
+                    !pl.archivo_url?.toLowerCase().includes(".pdf")
+                );
+                const coverSrc =
+                  planoImagen?.archivo_url || "/images/obra-fallback.png";
 
                 return (
                   <Link
                     key={proyecto.id}
                     href={`/obras/${proyecto.id}`}
-                    className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between gap-4"
+                    className="group bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-sky-400 dark:hover:border-sky-500 overflow-hidden shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
                   >
-                    <div className="space-y-3">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <span className="inline-block text-[11px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
-                            {proyecto.codigo}
-                          </span>
-                          <h3 className="text-base font-bold text-slate-900 dark:text-white mt-1.5 group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors line-clamp-2">
-                            {proyecto.nombre}
-                          </h3>
-                        </div>
-
+                    <div className="relative h-28 w-full bg-slate-100 dark:bg-slate-800 overflow-hidden border-b border-slate-100 dark:border-slate-800">
+                      <Image
+                        src={coverSrc}
+                        alt={proyecto.nombre}
+                        fill
+                        unoptimized
+                        className="object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/60 via-transparent to-transparent" />
+                      <div className="absolute bottom-2 left-3 right-3 flex items-center justify-between gap-2">
+                        <span className="text-[10px] font-mono font-bold uppercase tracking-wider px-2 py-0.5 rounded-md bg-slate-950/75 text-white backdrop-blur-xs">
+                          {proyecto.codigo}
+                        </span>
                         <span
-                          className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border shrink-0 ${estadoMeta.badgeClass}`}
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border backdrop-blur-xs ${estadoMeta.badgeClass}`}
                         >
                           {estadoMeta.label}
                         </span>
                       </div>
-
-                      <p className="text-xs text-slate-500 dark:text-slate-400 flex items-start gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 shrink-0 mt-0.5 text-slate-400" />
-                        <span className="line-clamp-2">
-                          {proyecto.ubicacion}
-                        </span>
-                      </p>
-
-                      {/* Avance ponderado + badge cronograma */}
-                      <div
-                        className="space-y-1.5 pt-1"
-                        title={`Instalado 100% · Observado 75% · En proceso/sitio 40% · Pendiente 0%`}
-                      >
-                        <div className="flex items-center justify-between text-xs gap-2">
-                          <span className="font-medium text-slate-600 dark:text-slate-300">
-                            {nivelesCount}{" "}
-                            {nivelesCount === 1 ? "nivel" : "niveles"} ·{" "}
-                            {resumen.total} elem.
-                          </span>
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            {proyeccion.estadoCronograma === "retraso" && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[10px] font-semibold tabular-nums">
-                                +{proyeccion.diasDesviacion}d retraso
-                              </span>
-                            )}
-                            {proyeccion.estadoCronograma === "en_plazo" && (
-                              <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
-                                En plazo
-                              </span>
-                            )}
-                            <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
-                              {resumen.avancePonderadoPct}% ponderado
-                            </span>
-                          </div>
-                        </div>
-
-                        <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
-                          {resumen.total > 0 &&
-                            ESTADOS_ORDEN.map((estado) => {
-                              const count = elems.filter(
-                                (e) => e.estado === estado
-                              ).length;
-                              if (count === 0) return null;
-                              return (
-                                <div
-                                  key={estado}
-                                  style={{
-                                    width: `${(count / resumen.total) * 100}%`,
-                                  }}
-                                  className={ESTADO_META[estado].barClass}
-                                />
-                              );
-                            })}
-                        </div>
-
-                        <p className="text-[10.5px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
-                          {resumen.instalados} instalados ·{" "}
-                          {resumen.enProcesoTotal} en proceso ·{" "}
-                          {resumen.observados} observados ·{" "}
-                          {resumen.pendientes} pendientes
-                        </p>
-                      </div>
                     </div>
 
-                    <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
-                      <span className="text-slate-500 dark:text-slate-400 truncate inline-flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5 shrink-0" />
-                        {proyecto.cliente}
-                      </span>
-                      <span className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 shrink-0 group-hover:translate-x-0.5 transition-transform">
-                        Abrir ficha
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
+                    <div className="p-4 flex-1 flex flex-col justify-between gap-3">
+                      <div className="space-y-2">
+                        <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white group-hover:text-sky-600 dark:group-hover:text-sky-400 transition-colors line-clamp-1">
+                          {proyecto.nombre}
+                        </h3>
+
+                        <p className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5">
+                          <MapPin className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                          <span className="truncate">{proyecto.ubicacion}</span>
+                        </p>
+
+                        {/* Avance ponderado + badge cronograma */}
+                        <div
+                          className="space-y-1.5 pt-0.5"
+                          title="Instalado 100% · Observado 75% · En proceso/sitio 40% · Pendiente 0%"
+                        >
+                          <div className="flex items-center justify-between text-xs gap-2">
+                            <span className="font-medium text-slate-600 dark:text-slate-300 tabular-nums">
+                              {nivelesCount}{" "}
+                              {nivelesCount === 1 ? "nivel" : "niveles"} ·{" "}
+                              {resumen.total} elem.
+                            </span>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {proyeccion.estadoCronograma === "retraso" && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[10px] font-semibold tabular-nums">
+                                  +{proyeccion.diasDesviacion}d
+                                </span>
+                              )}
+                              {proyeccion.estadoCronograma === "en_plazo" && (
+                                <span className="px-1.5 py-0.5 rounded-md bg-emerald-50 dark:bg-emerald-950/70 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[10px] font-semibold">
+                                  En plazo
+                                </span>
+                              )}
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                {resumen.avancePonderadoPct}%
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
+                            {resumen.total > 0 &&
+                              ESTADOS_ORDEN.map((estado) => {
+                                const count = elems.filter(
+                                  (e) => e.estado === estado
+                                ).length;
+                                if (count === 0) return null;
+                                return (
+                                  <div
+                                    key={estado}
+                                    style={{
+                                      width: `${(count / resumen.total) * 100}%`,
+                                    }}
+                                    className={ESTADO_META[estado].barClass}
+                                  />
+                                );
+                              })}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs">
+                        <span className="text-slate-500 dark:text-slate-400 truncate inline-flex items-center gap-1">
+                          <Clock className="h-3.5 w-3.5 shrink-0" />
+                          {proyecto.cliente}
+                        </span>
+                        <span className="inline-flex items-center gap-1 font-semibold text-sky-600 dark:text-sky-400 shrink-0 group-hover:translate-x-0.5 transition-transform">
+                          Abrir ficha
+                          <ArrowRight className="h-3.5 w-3.5" />
+                        </span>
+                      </div>
                     </div>
                   </Link>
                 );
