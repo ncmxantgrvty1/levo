@@ -116,7 +116,23 @@ export function loadDemoState(): DemoState {
     }
 
     const fallback = getInitialDemoState();
+    const fallbackProyectoMap = new Map(
+      fallback.proyectos.map((p) => [p.id, p])
+    );
+    let patchedProyectoCover = false;
+    const proyectosMerged = parsed.proyectos.map((p) => {
+      if (!p.imagen_url) {
+        const fb = fallbackProyectoMap.get(p.id);
+        if (fb?.imagen_url) {
+          patchedProyectoCover = true;
+          return { ...p, imagen_url: fb.imagen_url };
+        }
+      }
+      return p;
+    });
+
     const needsBackfill =
+      patchedProyectoCover ||
       !Array.isArray(parsed.clientes) ||
       !Array.isArray(parsed.clienteContactos) ||
       !Array.isArray(parsed.personal) ||
@@ -127,7 +143,7 @@ export function loadDemoState(): DemoState {
       !Array.isArray(parsed.usuariosDemo);
 
     const normalized: DemoState = {
-      proyectos: parsed.proyectos,
+      proyectos: proyectosMerged,
       planos: parsed.planos,
       planosVersiones: Array.isArray(parsed.planosVersiones)
         ? parsed.planosVersiones

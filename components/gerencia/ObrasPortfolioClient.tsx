@@ -354,15 +354,8 @@ export function ObrasPortfolioClient({
                 const estadoMeta =
                   PROYECTO_ESTADO_META[proyecto.estado] ??
                   PROYECTO_ESTADO_META.en_ejecucion;
-                const planoImagen = planosList.find(
-                  (pl) =>
-                    pl.proyecto_id === proyecto.id &&
-                    Boolean(pl.archivo_url) &&
-                    pl.archivo_tipo !== "pdf" &&
-                    !pl.archivo_url?.toLowerCase().includes(".pdf")
-                );
                 const coverSrc =
-                  planoImagen?.archivo_url || "/images/obra-fallback.png";
+                  proyecto.imagen_url?.trim() || "/images/obra-fallback.png";
 
                 return (
                   <Link

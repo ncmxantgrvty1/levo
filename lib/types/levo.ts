@@ -48,6 +48,7 @@ export interface Proyecto {
   ubicacion: string;
   cliente: string;
   cliente_id?: string | null;
+  imagen_url?: string | null;
   estado: EstadoProyecto;
   fecha_inicio: string | null;
   fecha_entrega_estimada: string | null;
