@@ -215,15 +215,19 @@ export function ObraDetalleClient({
     useState<Elemento | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  const [estadoFiltro, setEstadoFiltro] = useState<EstadoElemento | "todos">(
-    "todos"
-  );
-  const [departamentoFiltro, setDepartamentoFiltro] = useState<string>("todos");
+  const [departamentoFiltro, setDepartamentoFiltro] = useState<string>(() => {
+    if (initialSelectedElementoId) {
+      const target = initialElementos.find(
+        (e) => e.id === initialSelectedElementoId
+      );
+      if (target) return normalizeDepartamento(target.departamento);
+    }
+    return "todos";
+  });
   const [customDepartamentos, setCustomDepartamentos] = useState<string[]>([]);
   const [nuevoDeptoModalOpen, setNuevoDeptoModalOpen] = useState(false);
   const [nuevoDeptoInput, setNuevoDeptoInput] = useState("");
 
-  const [search, setSearch] = useState("");
   const [placementMode, setPlacementMode] = useState(false);
   const [pendingCoords, setPendingCoords] = useState<{
     posX: number;
@@ -373,57 +377,46 @@ export function ObraDetalleClient({
     return Array.from(set);
   }, [departamentosDelNivel]);
 
-  const elementosDelPlano = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return elementosDelNivel.filter((el) => {
-      if (estadoFiltro !== "todos" && el.estado !== estadoFiltro) {
-        return false;
-      }
-      if (
-        departamentoFiltro !== "todos" &&
-        normalizeDepartamento(el.departamento) !== departamentoFiltro
-      ) {
-        return false;
-      }
-      if (q) {
-        const hay = `${el.codigo} ${el.zona} ${el.piso} ${el.departamento ?? ""} ${el.responsable ?? ""}`
-          .toLowerCase();
-        if (!hay.includes(q)) return false;
-      }
-      return true;
-    });
-  }, [elementosDelNivel, estadoFiltro, departamentoFiltro, search]);
-
-  // Agrupación visual por departamento dentro del nivel activo
-  const gruposPorDepartamento = useMemo(() => {
-    const map = new Map<string, Elemento[]>();
-
-    for (const el of elementosDelPlano) {
-      const dep = normalizeDepartamento(el.departamento);
-      const list = map.get(dep);
-      if (list) {
-        list.push(el);
-      } else {
-        map.set(dep, [el]);
-      }
-    }
-
-    // Si hay filtro de departamento específico o búsqueda vacía y departamento creado sin elementos aún
+  const activeDepartamento = useMemo(() => {
+    if (departamentosDelNivel.length === 0) return "";
     if (
       departamentoFiltro !== "todos" &&
-      !map.has(departamentoFiltro) &&
-      search.trim() === "" &&
-      estadoFiltro === "todos"
+      departamentosDelNivel.includes(departamentoFiltro)
     ) {
-      map.set(departamentoFiltro, []);
+      return departamentoFiltro;
     }
+    return departamentosDelNivel[0];
+  }, [departamentosDelNivel, departamentoFiltro]);
 
-    return Array.from(map.entries()).sort(([a], [b]) => {
-      if (a === DEPARTAMENTO_SIN_ASIGNAR) return 1;
-      if (b === DEPARTAMENTO_SIN_ASIGNAR) return -1;
-      return a.localeCompare(b, "es", { numeric: true });
-    });
-  }, [elementosDelPlano, departamentoFiltro, search, estadoFiltro]);
+  const elementosDelDepartamento = useMemo(() => {
+    if (!activeDepartamento) return elementosDelNivel;
+    return elementosDelNivel.filter(
+      (el) => normalizeDepartamento(el.departamento) === activeDepartamento
+    );
+  }, [elementosDelNivel, activeDepartamento]);
+
+  function resolvePlanoForDepartamento(
+    levelPlano: Plano | null,
+    dep: string
+  ): Plano | null {
+    if (!levelPlano) return null;
+    const depNorm = dep.trim().toLowerCase();
+    if (depNorm && depNorm !== DEPARTAMENTO_SIN_ASIGNAR.toLowerCase()) {
+      const specific = planosList.find(
+        (pl) =>
+          pl.piso === levelPlano.piso &&
+          (pl.zona?.trim().toLowerCase() === depNorm ||
+            pl.nombre?.trim().toLowerCase().includes(depNorm))
+      );
+      if (specific) return specific;
+    }
+    return levelPlano;
+  }
+
+  const activeDepartamentoPlano = useMemo(
+    () => resolvePlanoForDepartamento(activePlano, activeDepartamento),
+    [activePlano, activeDepartamento, planosList]
+  );
 
   const selectedElemento = useMemo(
     () => elementos.find((e) => e.id === selectedElementoId) ?? null,
@@ -433,16 +426,6 @@ export function ObraDetalleClient({
   const relocatingElemento = useMemo(
     () => elementos.find((e) => e.id === relocatingElementoId) ?? null,
     [elementos, relocatingElementoId]
-  );
-
-  const resumenObra = useMemo(
-    () => calcularResumenAvance(elementos),
-    [elementos]
-  );
-
-  const resumenNivel = useMemo(
-    () => calcularResumenAvance(elementosDelNivel),
-    [elementosDelNivel]
   );
 
   function getLevelResumen(plano: Plano) {
@@ -548,9 +531,8 @@ export function ObraDetalleClient({
     setPlacementMode(false);
     setNewCodigo(`V-${elementos.length + 101}`);
     setNewDepartamento(
-      departamentoFiltro !== "todos" &&
-        departamentoFiltro !== DEPARTAMENTO_SIN_ASIGNAR
-        ? departamentoFiltro
+      activeDepartamento && activeDepartamento !== DEPARTAMENTO_SIN_ASIGNAR
+        ? activeDepartamento
         : ""
     );
   }
@@ -987,6 +969,7 @@ export function ObraDetalleClient({
     if (el.plano_id && el.plano_id !== activePlano?.id) {
       setActivePlanoId(el.plano_id);
     }
+    setDepartamentoFiltro(normalizeDepartamento(el.departamento));
     setPlacementMode(false);
     setSelectedElementoId(null);
     setRelocatingElementoId(el.id);
@@ -1253,10 +1236,11 @@ export function ObraDetalleClient({
     }
   }
 
-  const activePlanoVersiones = useMemo(() => {
-    if (!activePlano) return [];
-    return planosVersiones.filter((v) => v.plano_id === activePlano.id);
-  }, [planosVersiones, activePlano]);
+  const activeDepartamentoPlanoVersiones = useMemo(() => {
+    const target = activeDepartamentoPlano ?? activePlano;
+    if (!target) return [];
+    return planosVersiones.filter((v) => v.plano_id === target.id);
+  }, [planosVersiones, activeDepartamentoPlano, activePlano]);
 
   const incidenciasAbiertasObraCount = useMemo(
     () =>
@@ -1471,8 +1455,7 @@ export function ObraDetalleClient({
                       </div>
                     </div>
                   }
-                  onSelectEstado={(est) => {
-                    setEstadoFiltro(est);
+                  onSelectEstado={() => {
                     setActiveTab("planos");
                   }}
                 />
@@ -1569,365 +1552,258 @@ export function ObraDetalleClient({
         {/* TAB 2: PLANOS Y UBICACIONES */}
         {activeTab === "planos" && (
           <div className="space-y-4">
-            {/* Cabecera de avance ponderado de obra y nivel */}
-            <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs">
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-center">
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      Avance ponderado de obra
-                    </span>
-                    <span
-                      title="Instalado: 100% · Observado: 75% · En proceso / en sitio: 40% · Pendiente: 0%"
-                      className="text-lg sm:text-xl font-bold text-emerald-600 dark:text-emerald-400 tabular-nums"
-                    >
-                      {resumenObra.avancePonderadoPct}%{" "}
-                      <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                        ({resumenObra.total}{" "}
-                        {resumenObra.total === 1 ? "elemento" : "elementos"})
-                      </span>
-                    </span>
-                  </div>
-
-                  <div className="h-2.5 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex border border-slate-200/70 dark:border-slate-700">
-                    {resumenObra.total > 0 &&
-                      ESTADOS_ORDEN.map((estado) => {
-                        const count = elementos.filter(
-                          (e) => e.estado === estado
-                        ).length;
-                        if (count === 0) return null;
-                        return (
-                          <div
-                            key={estado}
-                            style={{
-                              width: `${(count / resumenObra.total) * 100}%`,
-                            }}
-                            className={ESTADO_META[estado].barClass}
-                          />
-                        );
-                      })}
-                  </div>
-
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                    {resumenObra.instalados} instalados ·{" "}
-                    {resumenObra.enProcesoTotal} en proceso ·{" "}
-                    {resumenObra.observados} observados ·{" "}
-                    {resumenObra.pendientes} pendientes
-                  </p>
-                </div>
-
-                {activePlano && (
-                  <div className="lg:border-l lg:border-slate-200 dark:lg:border-slate-800 lg:pl-4 space-y-2">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                        Nivel activo · {activePlano.piso}
-                      </span>
-                      <span className="text-base sm:text-lg font-bold text-sky-600 dark:text-sky-400 tabular-nums">
-                        {resumenNivel.avancePonderadoPct}%{" "}
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                          ({resumenNivel.total}{" "}
-                          {resumenNivel.total === 1 ? "elem." : "elems."})
-                        </span>
-                      </span>
-                    </div>
-
-                    <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
-                      <div
-                        className="h-full bg-sky-600 dark:bg-sky-500 transition-all"
-                        style={{
-                          width: `${resumenNivel.avancePonderadoPct}%`,
+            {/* Selector de niveles y barra de acciones de planos */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                {planosOrdenados.length === 0 ? (
+                  <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
+                    Sin niveles registrados aún
+                  </span>
+                ) : (
+                  planosOrdenados.map((pl) => {
+                    const isSelected = activePlano?.id === pl.id;
+                    const lvlResumen = getLevelResumen(pl);
+                    return (
+                      <button
+                        key={pl.id}
+                        type="button"
+                        title={`${pl.piso}: ${lvlResumen.avancePonderadoPct}% ponderado`}
+                        onClick={() => {
+                          setActivePlanoId(pl.id);
+                          setDepartamentoFiltro("todos");
+                          setRelocatingElementoId(null);
+                          setPlacementMode(false);
                         }}
-                      />
-                    </div>
-
-                    <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                      {resumenNivel.instalados} instalados ·{" "}
-                      {resumenNivel.enProcesoTotal} en proceso ·{" "}
-                      {resumenNivel.observados} observados ·{" "}
-                      {resumenNivel.pendientes} pendientes
-                    </p>
-                  </div>
-                )}
-              </div>
-            </section>
-
-            {/* Selector jerárquico Nivel -> Departamento + búsqueda y estados */}
-            <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-3 sm:p-4 shadow-xs space-y-3">
-              {/* Nivel 1: Pisos / Niveles */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  {planosOrdenados.length === 0 ? (
-                    <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
-                      Sin niveles registrados aún
-                    </span>
-                  ) : (
-                    planosOrdenados.map((pl) => {
-                      const isSelected = activePlano?.id === pl.id;
-                      const lvlResumen = getLevelResumen(pl);
-                      return (
-                        <button
-                          key={pl.id}
-                          type="button"
-                          title={`${pl.piso}: ${lvlResumen.avancePonderadoPct}% ponderado (${lvlResumen.instalados} inst · ${lvlResumen.enProcesoTotal} proc · ${lvlResumen.observados} obs · ${lvlResumen.pendientes} pend)`}
-                          onClick={() => {
-                            setActivePlanoId(pl.id);
-                            setDepartamentoFiltro("todos");
-                            setRelocatingElementoId(null);
-                            setPlacementMode(false);
-                          }}
-                          className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold whitespace-nowrap border transition-colors ${
+                          isSelected
+                            ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
+                            : "bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800"
+                        }`}
+                      >
+                        <Layers className="h-3.5 w-3.5" />
+                        <span>{pl.piso}</span>
+                        <span
+                          className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
                             isSelected
-                              ? "bg-slate-900 dark:bg-sky-600 text-white border-slate-900 dark:border-sky-500"
-                              : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
+                              ? "bg-white/20 text-white"
+                              : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
                           }`}
                         >
-                          <Layers className="h-3.5 w-3.5" />
-                          <span>{pl.piso}</span>
-                          <span
-                            className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
-                              isSelected
-                                ? "bg-white/20 text-white"
-                                : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
-                            }`}
-                          >
-                            {lvlResumen.total} · {lvlResumen.avancePonderadoPct}%
-                          </span>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2 shrink-0">
-                  <div className="relative w-full sm:w-56">
-                    <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder="Buscar código, dpto., zona..."
-                      className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500 focus:bg-white dark:focus:bg-slate-800"
-                    />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => setNuevoNivelOpen(true)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
-                  >
-                    <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                    Nuevo nivel
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setGeminiOpen(true)}
-                    className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
-                  >
-                    <Sparkles className="h-4 w-4" />
-                    Cuadro de vanos / Gemini
-                  </button>
-                </div>
+                          {lvlResumen.avancePonderadoPct}%
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
               </div>
 
-              {/* Nivel 2: Departamentos dentro del nivel activo */}
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-2 border-t border-slate-100 dark:border-slate-800">
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400 dark:text-slate-500 mr-1 shrink-0 whitespace-nowrap">
-              <Building className="h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Departamentos:</span>
-            </span>
-
-            <button
-              type="button"
-              onClick={() => setDepartamentoFiltro("todos")}
-              className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                departamentoFiltro === "todos"
-                  ? "bg-sky-600 text-white border-sky-600"
-                  : "bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700"
-              }`}
-            >
-              Todos ({elementosDelNivel.length})
-            </button>
-
-            {departamentosDelNivel.map((dep) => {
-              const active = departamentoFiltro === dep;
-              const count = elementosDelNivel.filter(
-                (el) => normalizeDepartamento(el.departamento) === dep
-              ).length;
-              return (
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
-                  key={dep}
                   type="button"
-                  onClick={() =>
-                    setDepartamentoFiltro(active ? "todos" : dep)
-                  }
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap shrink-0 transition-colors ${
-                    active
-                      ? "bg-sky-600 text-white border-sky-600"
-                      : "bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700"
-                  }`}
+                  onClick={() => setNuevoNivelOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-800 dark:text-slate-200 text-xs font-semibold transition-colors"
                 >
-                  {dep} ({count})
+                  <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  Nuevo nivel
                 </button>
-              );
-            })}
 
-            <button
-              type="button"
-              onClick={() => setNuevoDeptoModalOpen(true)}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-dashed border-sky-400 dark:border-sky-600 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 text-[11px] font-semibold whitespace-nowrap shrink-0 transition-colors"
-            >
-              <Plus className="h-3 w-3" />
-              Departamento
-            </button>
-          </div>
-
-          {/* Filtros de estado */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setEstadoFiltro("todos")}
-              className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
-                estadoFiltro === "todos"
-                  ? "bg-slate-800 dark:bg-slate-200 text-white dark:text-slate-900 border-slate-800 dark:border-slate-200"
-                  : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-              }`}
-            >
-              Todos ({elementosDelNivel.length})
-            </button>
-            {ESTADOS_ORDEN.map((estado) => {
-              const meta = getEstadoMeta(estado);
-              const active = estadoFiltro === estado;
-              const count = elementosDelNivel.filter(
-                (el) => el.estado === estado
-              ).length;
-              return (
                 <button
-                  key={estado}
                   type="button"
-                  onClick={() => setEstadoFiltro(active ? "todos" : estado)}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
-                    active
-                      ? `${meta.badgeClass} ring-2 ${meta.ringClass}`
-                      : "bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700"
-                  }`}
+                  onClick={() => setGeminiOpen(true)}
+                  className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold shadow-xs transition-colors"
                 >
-                  <span className={`h-2 w-2 rounded-full ${meta.dotClass}`} />
-                  {meta.label} ({count})
+                  <Sparkles className="h-4 w-4" />
+                  Cuadro de vanos / Gemini
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Input oculto para reemplazar rápidamente el archivo de plano activo */}
-        <input
-          ref={replaceFileInputRef}
-          type="file"
-          accept=".pdf,image/*"
-          onChange={handleQuickReplacePlanoFile}
-          className="hidden"
-        />
-
-        {/* Visor de plano interactivo */}
-        <div ref={viewerSectionRef}>
-          <PlanoViewer
-            plano={activePlano}
-            versiones={activePlanoVersiones}
-            elementos={elementosDelPlano}
-            selectedElementoId={selectedElementoId}
-            placementMode={placementMode}
-            relocatingElemento={relocatingElemento}
-            onSelectElemento={(el) => setSelectedElementoId(el.id)}
-            onPlaceAt={handlePlaceAt}
-            onRelocateElemento={handleRelocateElemento}
-            onCancelRelocate={() => setRelocatingElementoId(null)}
-            onTogglePlacementMode={() => {
-              setRelocatingElementoId(null);
-              setPlacementMode((prev) => !prev);
-            }}
-            onOpenReplaceFile={
-              activePlano ? () => replaceFileInputRef.current?.click() : undefined
-            }
-          />
-        </div>
-
-        {/* Lista/tabla del nivel agrupada visualmente por Departamento */}
-        <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 shadow-xs space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <h3 className="text-sm font-semibold text-slate-900 dark:text-white">
-                Elementos en {activePlano?.piso ?? "obra"} (
-                {elementosDelPlano.length})
-              </h3>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                Agrupados por departamento · Toca una tarjeta para actualizar
-                estado o reubicar
-              </p>
+              </div>
             </div>
-          </div>
 
-          {gruposPorDepartamento.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400 py-4 text-center">
-              No hay elementos registrados en este nivel con los filtros actuales.
-            </p>
-          ) : (
-            <div className="space-y-5">
-              {gruposPorDepartamento.map(([depNombre, items]) => {
-                const instCount = items.filter(
-                  (i) => i.estado === "instalado"
-                ).length;
+            {/* Cinta horizontal deslizable de departamentos del nivel activo */}
+            <div className="flex items-stretch gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              {departamentosDelNivel.map((dep) => {
+                const isSelected = activeDepartamento === dep;
+                const depElementos = elementosDelNivel.filter(
+                  (el) => normalizeDepartamento(el.departamento) === dep
+                );
+                const depResumen = calcularResumenAvance(depElementos);
+                const depPlano = resolvePlanoForDepartamento(activePlano, dep);
+                const depHasImage =
+                  Boolean(depPlano?.archivo_url) &&
+                  depPlano?.archivo_tipo !== "pdf" &&
+                  !depPlano?.archivo_url?.toLowerCase().includes(".pdf");
 
                 return (
-                  <div key={depNombre} className="space-y-2.5">
-                    <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/80 border border-slate-200/80 dark:border-slate-700">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <Building className="h-4 w-4 text-sky-600 dark:text-sky-400 shrink-0" />
-                        <span className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-100 truncate">
-                          {depNombre}
-                        </span>
-                      </div>
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        {instCount}/{items.length} instalados
-                      </span>
+                  <button
+                    key={dep}
+                    type="button"
+                    onClick={() => {
+                      setDepartamentoFiltro(dep);
+                      setRelocatingElementoId(null);
+                      setPlacementMode(false);
+                    }}
+                    className={`min-w-[195px] sm:min-w-[215px] shrink-0 flex items-center gap-2.5 p-2 rounded-xl border text-left transition-all ${
+                      isSelected
+                        ? "bg-sky-50/70 dark:bg-sky-950/40 border-sky-500 ring-1 ring-sky-500/40 shadow-2xs"
+                        : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                    }`}
+                  >
+                    <div className="h-11 w-14 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                      {depHasImage && depPlano?.archivo_url ? (
+                        <img
+                          src={depPlano.archivo_url}
+                          alt={`Plano ${dep}`}
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <MapPin className="h-4 w-4 text-slate-400 dark:text-slate-500" />
+                      )}
                     </div>
 
-                    {items.length === 0 ? (
-                      <p className="text-xs text-slate-400 dark:text-slate-500 px-3 py-2">
-                        Aún no hay elementos en {depNombre}. Usa &ldquo;Ubicar
-                        elemento&rdquo; o el cuadro de vanos para agregarlos.
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                          {dep}
+                        </span>
+                        {isSelected && (
+                          <span
+                            className="h-2 w-2 rounded-full bg-sky-500 shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </div>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums mt-0.5">
+                        {depResumen.avancePonderadoPct}% · {depElementos.length}{" "}
+                        {depElementos.length === 1 ? "elem." : "elems."}
                       </p>
-                    ) : (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                        {items.map((el) => {
+                    </div>
+                  </button>
+                );
+              })}
+
+              <button
+                type="button"
+                onClick={() => setNuevoDeptoModalOpen(true)}
+                className="min-w-[130px] shrink-0 flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-sky-400 dark:border-sky-600 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/50 text-xs font-semibold transition-colors"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Departamento
+              </button>
+            </div>
+
+            {/* Input oculto para reemplazar rápidamente el archivo de plano activo */}
+            <input
+              ref={replaceFileInputRef}
+              type="file"
+              accept=".pdf,image/*"
+              onChange={handleQuickReplacePlanoFile}
+              className="hidden"
+            />
+
+            {/* Pantalla dividida: Plano del departamento (izq) + Tabla de elementos (der) */}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+              <div ref={viewerSectionRef} className="lg:col-span-7 min-w-0">
+                <PlanoViewer
+                  plano={activeDepartamentoPlano ?? activePlano}
+                  versiones={activeDepartamentoPlanoVersiones}
+                  elementos={elementosDelDepartamento}
+                  selectedElementoId={selectedElementoId}
+                  placementMode={placementMode}
+                  relocatingElemento={relocatingElemento}
+                  onSelectElemento={(el) => setSelectedElementoId(el.id)}
+                  onPlaceAt={handlePlaceAt}
+                  onRelocateElemento={handleRelocateElemento}
+                  onCancelRelocate={() => setRelocatingElementoId(null)}
+                  onTogglePlacementMode={() => {
+                    setRelocatingElementoId(null);
+                    setPlacementMode((prev) => !prev);
+                  }}
+                  onOpenReplaceFile={
+                    activeDepartamentoPlano ?? activePlano
+                      ? () => replaceFileInputRef.current?.click()
+                      : undefined
+                  }
+                />
+              </div>
+
+              <section className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+                <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+                      {activeDepartamento || activePlano?.piso || "Elementos"}
+                    </h3>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                      {elementosDelDepartamento.length}{" "}
+                      {elementosDelDepartamento.length === 1
+                        ? "elemento"
+                        : "elementos"}{" "}
+                      ·{" "}
+                      {
+                        elementosDelDepartamento.filter(
+                          (e) => e.estado === "instalado"
+                        ).length
+                      }{" "}
+                      instalados
+                    </p>
+                  </div>
+                </div>
+
+                {elementosDelDepartamento.length === 0 ? (
+                  <p className="text-xs text-slate-500 dark:text-slate-400 px-4 py-8 text-center">
+                    No hay elementos registrados en{" "}
+                    {activeDepartamento || "este departamento"}. Usa
+                    &ldquo;Ubicar elemento&rdquo; o el cuadro de vanos para
+                    agregarlos.
+                  </p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-800/50 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Código
+                          </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Tipo
+                          </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Estado
+                          </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap text-right">
+                            Dim. / Acción
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                        {elementosDelDepartamento.map((el) => {
                           const meta = getEstadoMeta(el?.estado);
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
+                          const isSelected = selectedElementoId === el.id;
 
                           return (
-                            <div
+                            <tr
                               key={el.id}
                               onClick={() => setSelectedElementoId(el.id)}
-                              role="button"
-                              tabIndex={0}
-                              onKeyDown={(e) => {
-                                if (e.key === "Enter" || e.key === " ") {
-                                  e.preventDefault();
-                                  setSelectedElementoId(el.id);
-                                }
-                              }}
-                              className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                              className={`cursor-pointer transition-colors ${
                                 isRelocating
-                                  ? "border-amber-400 bg-amber-50/60 dark:bg-amber-950/40 ring-2 ring-amber-200 dark:ring-amber-700"
-                                  : selectedElementoId === el.id
-                                  ? "border-sky-500 bg-sky-50/40 dark:bg-sky-950/40 ring-2 ring-sky-200 dark:ring-sky-800"
-                                  : "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800/70"
+                                  ? "bg-amber-50/70 dark:bg-amber-950/30"
+                                  : isSelected
+                                  ? "bg-sky-50/60 dark:bg-sky-950/30"
+                                  : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-bold text-sm text-slate-900 dark:text-white">
+                              <td className="py-2.5 px-3 whitespace-nowrap">
+                                <span className="font-semibold text-slate-900 dark:text-white block">
                                   {el.codigo}
                                 </span>
+                                <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                                  {el.zona}
+                                </span>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
+                                {tipoMeta.label}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span
                                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${meta.badgeClass}`}
                                 >
@@ -1936,57 +1812,45 @@ export function ObraDetalleClient({
                                   />
                                   {meta.label}
                                 </span>
-                              </div>
-
-                              <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">
-                                {tipoMeta.label} · {el.zona} · {el.dimensiones}
-                              </p>
-                              <p className="text-[11px] font-mono text-slate-400 dark:text-slate-500 mt-0.5">
-                                Posición: X {el.pos_x}% · Y {el.pos_y}%
-                              </p>
-
-                              {el.motivo_retraso && (
-                                <p className="text-[11px] text-rose-700 dark:text-rose-400 font-medium mt-1 truncate">
-                                  {el.motivo_retraso}
-                                </p>
-                              )}
-
-                              <div className="mt-2.5 pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleStartRelocate(el);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/60 hover:bg-amber-100 dark:hover:bg-amber-900/60 text-amber-900 dark:text-amber-200 text-[11px] font-semibold transition-colors"
-                                >
-                                  <Move className="h-3 w-3" />
-                                  Editar ubicación
-                                </button>
-
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    setConfirmDeleteTarget(el);
-                                  }}
-                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/60 hover:bg-rose-100 dark:hover:bg-rose-900/60 text-rose-700 dark:text-rose-200 text-[11px] font-semibold transition-colors"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  Eliminar
-                                </button>
-                              </div>
-                            </div>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                    {el.dimensiones}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    title="Reubicar en plano"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      handleStartRelocate(el);
+                                    }}
+                                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                                  >
+                                    <Move className="h-3.5 w-3.5" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="Eliminar elemento"
+                                    onClick={(e) => {
+                                      e.stopPropagation();
+                                      setConfirmDeleteTarget(el);
+                                    }}
+                                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
                           );
                         })}
-                      </div>
-                    )}
+                      </tbody>
+                    </table>
                   </div>
-                );
-              })}
+                )}
+              </section>
             </div>
-          )}
-        </section>
           </div>
         )}
 
