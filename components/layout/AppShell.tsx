@@ -8,6 +8,7 @@ import {
   BarChart3,
   Briefcase,
   Building2,
+  Check,
   ClipboardList,
   LayoutDashboard,
   LogIn,
@@ -16,6 +17,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  RotateCcw,
   Settings,
   Users,
   X,
@@ -27,6 +29,7 @@ import {
   normalizeRol,
   type LevoModuleKey,
 } from "@/lib/auth/roles";
+import { resetDemoData } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import type { PerfilUsuario } from "@/lib/types/levo";
 
@@ -67,6 +70,7 @@ export function AppShell({
   const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
+  const [demoResetDone, setDemoResetDone] = useState(false);
 
   const rol = useMemo(
     () => normalizeRol(perfil?.rol, isDemoMode),
@@ -171,6 +175,18 @@ export function AppShell({
     }
     router.push("/login");
     router.refresh();
+  }
+
+  function handleResetDemo() {
+    if (!isDemoMode) return;
+    resetDemoData();
+    onResetDemo?.();
+    setDemoResetDone(true);
+    setMobileDrawerOpen(false);
+    router.refresh();
+    window.setTimeout(() => {
+      setDemoResetDone(false);
+    }, 2000);
   }
 
   return (
@@ -337,9 +353,30 @@ export function AppShell({
         </nav>
 
         <div className="p-2.5 border-t border-slate-200 dark:border-slate-800 space-y-2 shrink-0">
-          <div className={sidebarCollapsed ? "md:flex md:justify-center" : ""}>
-            <ThemeToggle compact={sidebarCollapsed} />
-          </div>
+          {isDemoMode && !userEmail && (
+            <button
+              type="button"
+              onClick={handleResetDemo}
+              title="Restablecer demo"
+              aria-label="Restablecer demo"
+              className={`w-full flex items-center gap-2 py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border ${
+                sidebarCollapsed ? "md:justify-center md:px-0" : "justify-start"
+              } ${
+                demoResetDone
+                  ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
+                  : "text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
+              }`}
+            >
+              {demoResetDone ? (
+                <Check className="h-3.5 w-3.5 shrink-0" />
+              ) : (
+                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
+              )}
+              <span className={sidebarCollapsed ? "md:hidden" : ""}>
+                {demoResetDone ? "Demo restablecido" : "Restablecer demo"}
+              </span>
+            </button>
+          )}
 
           <div
             className={`flex items-center gap-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 ${

@@ -50,6 +50,20 @@ export const DEMO_STORAGE_KEY = "levo_demo_state_v2";
 export const DEMO_UPDATED_EVENT = "levo-demo-updated";
 
 const MAX_INLINE_IMAGE_BYTES = 1.5 * 1024 * 1024; // 1.5 MB para persistencia segura en localStorage
+let hasHandledReloadReset = false;
+
+function isBrowserReload(): boolean {
+  if (typeof window === "undefined" || typeof performance === "undefined") {
+    return false;
+  }
+  try {
+    const entries = performance.getEntriesByType?.("navigation");
+    const navEntry = entries?.[0] as PerformanceNavigationTiming | undefined;
+    return navEntry?.type === "reload";
+  } catch {
+    return false;
+  }
+}
 
 export interface DemoState {
   proyectos: Proyecto[];
@@ -92,6 +106,17 @@ function emitDemoUpdated(): void {
 export function loadDemoState(): DemoState {
   if (typeof window === "undefined") {
     return getInitialDemoState();
+  }
+
+  if (!hasHandledReloadReset) {
+    hasHandledReloadReset = true;
+    if (isBrowserReload()) {
+      try {
+        window.localStorage.removeItem(DEMO_STORAGE_KEY);
+      } catch {
+        // Ignorar errores de acceso a localStorage
+      }
+    }
   }
 
   try {
