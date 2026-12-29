@@ -431,6 +431,134 @@ export function updatePlanoArchivo(
   return { plano: updated, nuevaVersion };
 }
 
+export function updateDemoPlano(
+  planoId: string,
+  patch: { piso?: string; nombre?: string; zona?: string }
+): Plano | null {
+  const state = loadDemoState();
+  const target = state.planos.find((p) => p.id === planoId);
+  if (!target) return null;
+
+  const nowIso = new Date().toISOString();
+  const nextPiso = patch.piso?.trim() || target.piso;
+  const updated: Plano = {
+    ...target,
+    piso: nextPiso,
+    nombre: patch.nombre?.trim() || target.nombre,
+    zona: patch.zona !== undefined ? patch.zona.trim() : target.zona,
+    updated_at: nowIso,
+  };
+
+  const nextElementos =
+    nextPiso !== target.piso
+      ? state.elementos.map((el) =>
+          el.plano_id === planoId
+            ? { ...el, piso: nextPiso, updated_at: nowIso }
+            : el
+        )
+      : state.elementos;
+
+  saveDemoState({
+    ...state,
+    planos: sortPlanosPorPiso(
+      state.planos.map((p) => (p.id === planoId ? updated : p))
+    ),
+    elementos: nextElementos,
+  });
+
+  return updated;
+}
+
+export function deleteDemoPlano(planoId: string): boolean {
+  const state = loadDemoState();
+  if (!state.planos.some((p) => p.id === planoId)) return false;
+
+  const removedElementoIds = new Set(
+    state.elementos.filter((e) => e.plano_id === planoId).map((e) => e.id)
+  );
+
+  saveDemoState({
+    ...state,
+    planos: state.planos.filter((p) => p.id !== planoId),
+    planosVersiones: state.planosVersiones.filter(
+      (v) => v.plano_id !== planoId
+    ),
+    elementos: state.elementos.filter((e) => e.plano_id !== planoId),
+    historial: state.historial.filter(
+      (h) => !removedElementoIds.has(h.elemento_id)
+    ),
+  });
+
+  return true;
+}
+
+export function renameDemoDepartamento(
+  planoId: string,
+  oldDep: string,
+  newDep: string
+): boolean {
+  const cleanNew = newDep.trim();
+  if (!cleanNew) return false;
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const oldNorm = oldDep.trim().toLowerCase();
+
+  const nextElementos = state.elementos.map((el) => {
+    if (el.plano_id !== planoId) return el;
+    const elDep = (el.departamento?.trim() || "Sin asignar").toLowerCase();
+    if (elDep === oldNorm) {
+      return { ...el, departamento: cleanNew, updated_at: nowIso };
+    }
+    return el;
+  });
+
+  saveDemoState({
+    ...state,
+    elementos: nextElementos,
+  });
+
+  return true;
+}
+
+export function deleteDemoDepartamento(
+  planoId: string,
+  dep: string,
+  deleteElements = false
+): boolean {
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const depNorm = dep.trim().toLowerCase();
+
+  const matchingIds = new Set(
+    state.elementos
+      .filter((el) => {
+        if (el.plano_id !== planoId) return false;
+        const elDep = (el.departamento?.trim() || "Sin asignar").toLowerCase();
+        return elDep === depNorm;
+      })
+      .map((el) => el.id)
+  );
+
+  if (deleteElements) {
+    saveDemoState({
+      ...state,
+      elementos: state.elementos.filter((el) => !matchingIds.has(el.id)),
+      historial: state.historial.filter((h) => !matchingIds.has(h.elemento_id)),
+    });
+  } else {
+    saveDemoState({
+      ...state,
+      elementos: state.elementos.map((el) =>
+        matchingIds.has(el.id)
+          ? { ...el, departamento: null, updated_at: nowIso }
+          : el
+      ),
+    });
+  }
+
+  return true;
+}
+
 export interface CreateDemoElementoInput {
   id?: string;
   proyecto_id: string;

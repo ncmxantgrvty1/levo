@@ -27,6 +27,7 @@ import {
 
 interface PlanoViewerProps {
   plano: Plano | null;
+  headerTitle?: string;
   versiones?: PlanoVersion[];
   elementos: Elemento[];
   selectedElementoId: string | null;
@@ -50,6 +51,7 @@ function clampPct(value: number): number {
 
 export function PlanoViewer({
   plano,
+  headerTitle,
   versiones = [],
   elementos,
   selectedElementoId,
@@ -212,42 +214,37 @@ export function PlanoViewer({
   return (
     <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
       {/* Barra de herramientas superior */}
-      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex flex-col lg:flex-row lg:items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wide px-2 py-0.5 rounded-md bg-slate-200/80 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
-              {plano.piso}
-            </span>
-            <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
-              {plano.nombre}
-            </h3>
-          </div>
+          <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
+            {headerTitle || plano.nombre}
+          </h3>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
             {elementos.length}{" "}
-            {elementos.length === 1 ? "marcador" : "marcadores"} en este nivel ·
-            Zoom {Math.round(zoom * 100)}%
+            {elementos.length === 1 ? "marcador" : "marcadores"} · Zoom{" "}
+            {Math.round(zoom * 100)}%
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap shrink-0">
           {/* Controles de zoom 25% a 200% */}
-          <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5">
+          <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shrink-0">
             <button
               type="button"
               onClick={handleZoomOut}
               disabled={zoom <= MIN_ZOOM}
               title="Alejar (mín. 25%)"
               aria-label="Alejar zoom"
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
+              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
             >
-              <ZoomOut className="h-4 w-4" />
+              <ZoomOut className="h-3.5 w-3.5" />
             </button>
 
             <select
               aria-label="Porcentaje de zoom"
               value={zoom}
               onChange={(e) => setZoom(Number(e.target.value))}
-              className="h-8 px-1.5 text-xs font-semibold text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none tabular-nums cursor-pointer"
+              className="h-7 px-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none tabular-nums cursor-pointer"
             >
               {ZOOM_STEPS.map((step) => (
                 <option
@@ -266,9 +263,9 @@ export function PlanoViewer({
               disabled={zoom >= MAX_ZOOM}
               title="Acercar (máx. 200%)"
               aria-label="Acercar zoom"
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
+              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
             >
-              <ZoomIn className="h-4 w-4" />
+              <ZoomIn className="h-3.5 w-3.5" />
             </button>
 
             <button
@@ -276,7 +273,7 @@ export function PlanoViewer({
               onClick={handleResetZoom}
               disabled={zoom === 1}
               title="Restablecer al 100%"
-              className="px-2 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg inline-flex items-center gap-1 disabled:opacity-40"
+              className="px-1.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg inline-flex items-center gap-1 disabled:opacity-40"
             >
               <RotateCcw className="h-3 w-3" />
               100%
@@ -287,10 +284,10 @@ export function PlanoViewer({
             type="button"
             onClick={() => setVersionsOpen(true)}
             title="Consultar historial de versiones anteriores del plano"
-            className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
+            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition-colors shrink-0"
           >
-            <History className="h-4 w-4 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">Historial de versiones</span>
+            <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+            <span className="hidden sm:inline">Versiones</span>
             <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-[10px] font-bold tabular-nums">
               v{versiones.length + 1}
             </span>
@@ -301,9 +298,9 @@ export function PlanoViewer({
               type="button"
               onClick={onOpenReplaceFile}
               title="Cambiar o subir archivo de fondo del plano"
-              className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors"
+              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-[11px] font-semibold transition-colors shrink-0"
             >
-              <ImageUp className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+              <ImageUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
               <span className="hidden sm:inline">Cambiar plano</span>
             </button>
           )}
@@ -313,7 +310,7 @@ export function PlanoViewer({
               type="button"
               onClick={onTogglePlacementMode}
               disabled={Boolean(relocatingElemento)}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 ${
+              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-[11px] font-semibold transition-colors disabled:opacity-50 shrink-0 ${
                 placementMode
                   ? "bg-sky-600 text-white shadow-xs"
                   : "bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500"
@@ -321,14 +318,13 @@ export function PlanoViewer({
             >
               {placementMode ? (
                 <>
-                  <Crosshair className="h-4 w-4 animate-pulse" />
+                  <Crosshair className="h-3.5 w-3.5 animate-pulse" />
                   Toca el plano…
                 </>
               ) : (
                 <>
-                  <Plus className="h-4 w-4" />
-                  <span className="hidden sm:inline">Ubicar elemento</span>
-                  <span className="sm:hidden">Ubicar</span>
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Ubicar elemento</span>
                 </>
               )}
             </button>
