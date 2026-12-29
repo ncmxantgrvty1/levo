@@ -8,7 +8,6 @@ import {
   BarChart3,
   Briefcase,
   Building2,
-  Check,
   ClipboardList,
   LayoutDashboard,
   LogIn,
@@ -29,7 +28,7 @@ import {
   normalizeRol,
   type LevoModuleKey,
 } from "@/lib/auth/roles";
-import { resetDemoData } from "@/lib/demo/demo-store";
+import { clearDemoStorage } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
 import type { PerfilUsuario } from "@/lib/types/levo";
 
@@ -40,7 +39,7 @@ interface AppShellProps {
   perfil?: PerfilUsuario | null;
   isDemoMode?: boolean;
   title?: string;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   headerAction?: React.ReactNode;
   onResetDemo?: () => void;
 }
@@ -70,7 +69,6 @@ export function AppShell({
   const router = useRouter();
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
-  const [demoResetDone, setDemoResetDone] = useState(false);
 
   const rol = useMemo(
     () => normalizeRol(perfil?.rol, isDemoMode),
@@ -179,14 +177,10 @@ export function AppShell({
 
   function handleResetDemo() {
     if (!isDemoMode) return;
-    resetDemoData();
+    clearDemoStorage();
     onResetDemo?.();
-    setDemoResetDone(true);
     setMobileDrawerOpen(false);
-    router.refresh();
-    window.setTimeout(() => {
-      setDemoResetDone(false);
-    }, 2000);
+    window.location.reload();
   }
 
   return (
@@ -359,21 +353,13 @@ export function AppShell({
               onClick={handleResetDemo}
               title="Restablecer demo"
               aria-label="Restablecer demo"
-              className={`w-full flex items-center gap-2 py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border ${
+              className={`w-full flex items-center gap-2 py-1.5 px-2.5 rounded-lg text-xs font-medium transition-colors border text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white ${
                 sidebarCollapsed ? "md:justify-center md:px-0" : "justify-start"
-              } ${
-                demoResetDone
-                  ? "bg-emerald-50 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-200 dark:border-emerald-500/30"
-                  : "text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-900 border-slate-200/80 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              {demoResetDone ? (
-                <Check className="h-3.5 w-3.5 shrink-0" />
-              ) : (
-                <RotateCcw className="h-3.5 w-3.5 shrink-0" />
-              )}
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" />
               <span className={sidebarCollapsed ? "md:hidden" : ""}>
-                {demoResetDone ? "Demo restablecido" : "Restablecer demo"}
+                Restablecer demo
               </span>
             </button>
           )}
@@ -487,9 +473,9 @@ export function AppShell({
                   </h1>
                 )}
                 {subtitle && (
-                  <p className="text-sm text-slate-500 dark:text-slate-400 mt-1">
+                  <div className="text-sm text-slate-500 dark:text-slate-400 mt-1">
                     {subtitle}
-                  </p>
+                  </div>
                 )}
               </div>
               {headerAction && (

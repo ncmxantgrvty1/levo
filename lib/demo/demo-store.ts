@@ -218,6 +218,15 @@ export function saveDemoState(state: DemoState): void {
   emitDemoUpdated();
 }
 
+export function clearDemoStorage(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(DEMO_STORAGE_KEY);
+  } catch {
+    // Ignorar errores de acceso a localStorage
+  }
+}
+
 export function resetDemoData(): DemoState {
   const initial = getInitialDemoState();
   saveDemoState(initial);

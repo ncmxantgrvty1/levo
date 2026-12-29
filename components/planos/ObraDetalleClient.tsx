@@ -1164,7 +1164,12 @@ export function ObraDetalleClient({
   }
 
   function handleNivelCreated(nuevoPlano: Plano) {
-    setPlanosList((prev) => sortPlanosPorPiso([...prev, nuevoPlano]));
+    setPlanosList((prev) => {
+      const next = prev.some((p) => p.id === nuevoPlano.id)
+        ? prev.map((p) => (p.id === nuevoPlano.id ? nuevoPlano : p))
+        : [...prev, nuevoPlano];
+      return sortPlanosPorPiso(next);
+    });
     setActivePlanoId(nuevoPlano.id);
     setDepartamentoFiltro("todos");
     setSelectedElementoId(null);
@@ -1592,7 +1597,16 @@ export function ObraDetalleClient({
       userEmail={userEmail}
       perfil={perfil}
       title={proyectoActivo.nombre}
-      subtitle={`${proyectoActivo.codigo} · ${proyectoActivo.ubicacion}`}
+      subtitle={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{proyectoActivo.ubicacion}</span>
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
+          >
+            {proyectoEstadoMeta.label}
+          </span>
+        </span>
+      }
       headerAction={
         <button
           type="button"
@@ -1605,7 +1619,7 @@ export function ObraDetalleClient({
       }
     >
       <div className="space-y-4">
-        {/* Cabecera superior limpia: ← Obras y estado */}
+        {/* Cabecera superior limpia: ← Obras */}
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/obras"
@@ -1614,11 +1628,6 @@ export function ObraDetalleClient({
             <ArrowLeft className="h-3.5 w-3.5" />
             Obras
           </Link>
-          <span
-            className={`inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
-          >
-            {proyectoEstadoMeta.label}
-          </span>
           {realtimeActive && (
             <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold">
               <Wifi className="h-3 w-3" />
