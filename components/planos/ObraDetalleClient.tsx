@@ -1926,9 +1926,8 @@ export function ObraDetalleClient({
                             setRelocatingElementoId(null);
                             setPlacementMode(false);
                           }}
-                          className="inline-flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs font-semibold whitespace-nowrap"
+                          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap"
                         >
-                          <Layers className="h-3.5 w-3.5 shrink-0" />
                           <span>{pl.piso}</span>
                           <span
                             className={`px-1.5 py-0.5 rounded-full text-[10px] tabular-nums ${
