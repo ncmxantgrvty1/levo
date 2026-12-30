@@ -433,7 +433,7 @@ export function normalizeTipoElemento(raw?: string | null): TipoElemento {
   return "ventana";
 }
 
-function getPisoSortRank(piso: string): number {
+export function getPisoSortRank(piso: string): number {
   const normalized = piso.trim().toLowerCase();
   const numMatch = normalized.match(/-?\d+/);
   const num = numMatch ? Number.parseInt(numMatch[0], 10) : 0;

@@ -38,7 +38,7 @@ import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionCha
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
 import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
-import { MatrizElevacion } from "@/components/gerencia/MatrizElevacion";
+import { MapaAvanceHeatmap } from "@/components/gerencia/MapaAvanceHeatmap";
 import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
 import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
@@ -3193,9 +3193,36 @@ export function ObraDetalleClient({
         {activeTab === "elementos" && (
           <div className="space-y-4">
             <EstadoProgressBar elementos={elementos} />
-            <MatrizElevacion
+            <MapaAvanceHeatmap
               elementos={elementos}
-              onSelectElemento={(el) => setSelectedElementoId(el.id)}
+              onEditElemento={(el) => {
+                setSelectedElementoId(el.id);
+                setDrawerOpen(true);
+              }}
+              onJumpToPlano={({ piso, departamento, elemento }) => {
+                const targetPlano = planosOrdenados.find(
+                  (p) =>
+                    p.piso.trim().toLowerCase() === piso.trim().toLowerCase()
+                );
+                if (targetPlano) {
+                  setActivePlanoId(targetPlano.id);
+                  setExpandedMobileLevelId(targetPlano.id);
+                }
+                if (departamento) {
+                  setDepartamentoFiltro(departamento);
+                } else {
+                  setDepartamentoFiltro("todos");
+                }
+                if (elemento) {
+                  setSelectedElementoId(elemento.id);
+                }
+                setRelocatingElementoId(null);
+                setPlacementMode(false);
+                setActiveTab("planos");
+                if (typeof window !== "undefined" && window.innerWidth < 768) {
+                  setMobileViewerOpen(true);
+                }
+              }}
             />
             <TablaRetrasos
               elementos={elementos}
