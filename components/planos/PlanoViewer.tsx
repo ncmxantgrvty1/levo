@@ -13,7 +13,6 @@ import {
   Maximize2,
   Move,
   Plus,
-  RotateCcw,
   X,
   ZoomIn,
   ZoomOut,
@@ -347,143 +346,62 @@ export function PlanoViewer({
           </p>
         </div>
 
-        <div
-          className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap ${
-            mobileFullscreen ? "justify-between" : ""
-          }`}
-        >
-          {mobileFullscreen && (
-            <select
-              aria-label="Filtrar marcadores por estado"
-              value={statusFilter}
-              onChange={(e) =>
-                setStatusFilter(e.target.value as "todos" | EstadoElemento)
-              }
-              className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 focus:outline-none"
-            >
-              <option value="todos">Todos</option>
-              <option value="instalado">Instalado</option>
-              <option value="observado">Observado</option>
-              <option value="en_proceso">En proceso</option>
-              <option value="en_sitio">En sitio</option>
-              <option value="pendiente">Pendiente</option>
-            </select>
-          )}
-
-          <div
-            className={
-              mobileFullscreen
-                ? "flex items-center justify-end gap-1 whitespace-nowrap shrink-0 ml-auto"
-                : "flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
+        <div className="flex items-center justify-between gap-2 whitespace-nowrap">
+          <select
+            aria-label="Filtrar marcadores por estado"
+            value={statusFilter}
+            onChange={(e) =>
+              setStatusFilter(e.target.value as "todos" | EstadoElemento)
             }
+            className="h-8 w-36 sm:w-44 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 focus:outline-none"
           >
-          {/* Controles de zoom 25% a 200% */}
-          <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleZoomOut}
-              disabled={zoom <= MIN_ZOOM}
-              title="Alejar (mín. 25%)"
-              aria-label="Alejar zoom"
-              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
-            >
-              <ZoomOut className="h-3.5 w-3.5" />
-            </button>
+            <option value="todos">Todos los estados</option>
+            <option value="instalado">Instalado</option>
+            <option value="observado">Observado</option>
+            <option value="en_proceso">En proceso</option>
+            <option value="en_sitio">En sitio</option>
+            <option value="pendiente">Pendiente</option>
+          </select>
 
-            <select
-              aria-label="Porcentaje de zoom"
-              value={zoom}
-              onChange={(e) => setZoom(Number(e.target.value))}
-              className="h-7 px-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none tabular-nums cursor-pointer"
-            >
-              {ZOOM_STEPS.map((step) => (
-                <option
-                  key={step}
-                  value={step}
-                  className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
-                >
-                  {Math.round(step * 100)}%
-                </option>
-              ))}
-            </select>
-
-            <button
-              type="button"
-              onClick={handleZoomIn}
-              disabled={zoom >= MAX_ZOOM}
-              title="Acercar (máx. 200%)"
-              aria-label="Acercar zoom"
-              className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 disabled:opacity-40"
-            >
-              <ZoomIn className="h-3.5 w-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={handleResetZoom}
-              disabled={zoom === 1}
-              title="Restablecer al 100%"
-              className="hidden sm:inline-flex px-1.5 py-1 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg items-center gap-1 disabled:opacity-40"
-            >
-              <RotateCcw className="h-3 w-3" />
-              100%
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() => setVersionsOpen(true)}
-            title="Consultar historial de versiones anteriores del plano"
-            aria-label="Historial de versiones"
-            className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors shrink-0"
-          >
-            <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-            <span className="hidden sm:inline">Versiones</span>
-            <span className="px-1.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-700 text-[10px] font-bold tabular-nums">
-              v{versiones.length + 1}
-            </span>
-          </button>
-
+          <div className="flex items-center justify-end gap-1 whitespace-nowrap shrink-0 ml-auto">
             {onOpenReplaceFile && (
-            <button
-              type="button"
-              onClick={onOpenReplaceFile}
-              title="Cambiar o subir archivo de fondo del plano"
-              aria-label="Cambiar plano"
-              className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors shrink-0"
-            >
-              <ImageUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span className={mobileFullscreen ? "inline" : "hidden sm:inline"}>
-                {mobileFullscreen ? "Plano" : "Cambiar plano"}
-              </span>
-            </button>
-          )}
+              <button
+                type="button"
+                onClick={onOpenReplaceFile}
+                title="Cambiar plano"
+                aria-label="Cambiar plano"
+                className="inline-flex items-center justify-center h-8 w-8 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-sky-600 dark:text-sky-400 transition-colors shrink-0"
+              >
+                <ImageUp className="h-4 w-4" />
+              </button>
+            )}
 
-          {onTogglePlacementMode && (
-            <button
-              type="button"
-              onClick={onTogglePlacementMode}
-              disabled={Boolean(relocatingElemento)}
-              className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-semibold transition-colors disabled:opacity-50 shrink-0 ${
-                placementMode
-                  ? "bg-sky-600 text-white shadow-xs"
-                  : "bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500"
-              }`}
-            >
-              {placementMode ? (
-                <>
-                  <Crosshair className="h-3.5 w-3.5 animate-pulse" />
-                  <span>Toca el plano…</span>
-                </>
-              ) : (
-                <>
-                  <Plus className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Ubicar elemento</span>
-                  <span className="sm:hidden">Pin</span>
-                </>
-              )}
-            </button>
-          )}
+            {onTogglePlacementMode && (
+              <button
+                type="button"
+                onClick={onTogglePlacementMode}
+                disabled={Boolean(relocatingElemento)}
+                title={
+                  placementMode
+                    ? "Cancelar ubicación (toca el plano)"
+                    : "Ubicar elemento"
+                }
+                aria-label={
+                  placementMode ? "Cancelar ubicación" : "Ubicar elemento"
+                }
+                className={`inline-flex items-center justify-center h-8 w-8 rounded-xl transition-colors disabled:opacity-50 shrink-0 ${
+                  placementMode
+                    ? "bg-sky-600 text-white shadow-xs"
+                    : "bg-slate-900 dark:bg-sky-600 text-white hover:bg-slate-800 dark:hover:bg-sky-500"
+                }`}
+              >
+                {placementMode ? (
+                  <Crosshair className="h-4 w-4 animate-pulse" />
+                ) : (
+                  <Plus className="h-4 w-4" />
+                )}
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -506,13 +424,19 @@ export function PlanoViewer({
         </div>
       )}
 
-      {/* Área desplazable del plano */}
+      {/* Contenedor relativo para el plano + controles flotantes */}
       <div
-        ref={viewportRef}
-        className={`relative bg-slate-100 dark:bg-slate-950 overflow-auto touch-pan-x touch-pan-y p-2 sm:p-3 ${
-          mobileFullscreen ? "flex-1 min-h-0" : "max-h-[68vh] sm:max-h-[72vh]"
+        className={`relative flex flex-col ${
+          mobileFullscreen ? "flex-1 min-h-0" : ""
         }`}
       >
+        {/* Área desplazable del plano */}
+        <div
+          ref={viewportRef}
+          className={`relative bg-slate-100 dark:bg-slate-950 overflow-auto touch-pan-x touch-pan-y p-2 sm:p-3 ${
+            mobileFullscreen ? "flex-1 min-h-0" : "max-h-[68vh] sm:max-h-[72vh]"
+          }`}
+        >
         {/* Indicador flotante sobre el visor en modo reubicación */}
         {relocatingElemento && (
           <div className="sticky top-2 z-30 mx-auto mb-2 w-fit max-w-full px-3.5 py-2 rounded-full bg-amber-500 text-slate-950 shadow-lg border border-amber-300 text-xs font-semibold flex items-center gap-2.5">
@@ -680,6 +604,61 @@ export function PlanoViewer({
               })}
             </div>
           </div>
+        </div>
+        </div>
+
+        {/* Botón Versión flotante (inferior izquierda) */}
+        <button
+          type="button"
+          onClick={() => setVersionsOpen(true)}
+          title="Historial de versiones del plano"
+          aria-label="Historial de versiones"
+          className="absolute bottom-3 left-3 z-20 inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 hover:bg-slate-50 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold shadow-md backdrop-blur-xs tabular-nums"
+        >
+          <History className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+          v{versiones.length + 1}
+        </button>
+
+        {/* Control Zoom flotante (inferior derecha) */}
+        <div className="absolute bottom-3 right-3 z-20 inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 p-0.5 shadow-md backdrop-blur-xs">
+          <button
+            type="button"
+            onClick={handleZoomOut}
+            disabled={zoom <= MIN_ZOOM}
+            title="Alejar (mín. 25%)"
+            aria-label="Alejar zoom"
+            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+          >
+            <ZoomOut className="h-3.5 w-3.5" />
+          </button>
+
+          <select
+            aria-label="Porcentaje de zoom"
+            value={zoom}
+            onChange={(e) => setZoom(Number(e.target.value))}
+            className="h-7 px-1 text-[11px] font-semibold text-slate-800 dark:text-slate-100 bg-transparent focus:outline-none tabular-nums cursor-pointer"
+          >
+            {ZOOM_STEPS.map((step) => (
+              <option
+                key={step}
+                value={step}
+                className="bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100"
+              >
+                {Math.round(step * 100)}%
+              </option>
+            ))}
+          </select>
+
+          <button
+            type="button"
+            onClick={handleZoomIn}
+            disabled={zoom >= MAX_ZOOM}
+            title="Acercar (máx. 200%)"
+            aria-label="Acercar zoom"
+            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40"
+          >
+            <ZoomIn className="h-3.5 w-3.5" />
+          </button>
         </div>
       </div>
 

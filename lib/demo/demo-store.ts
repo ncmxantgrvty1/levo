@@ -692,7 +692,7 @@ export function updateElementoEstado(
   };
 
   const historial: HistorialElemento = {
-    id: `demo-hist-${Date.now()}`,
+    id: `demo-hist-${crypto.randomUUID()}`,
     elemento_id: elementoId,
     estado_anterior: current.estado,
     estado_nuevo: updated.estado,

@@ -252,8 +252,11 @@ export function ObraDetalleClient({
   const [geminiOpen, setGeminiOpen] = useState(false);
   const [nuevoNivelOpen, setNuevoNivelOpen] = useState(false);
   const [mobileViewerOpen, setMobileViewerOpen] = useState(false);
-  const [mobileDrawerDetailOpen, setMobileDrawerDetailOpen] = useState(false);
-  const [mobileQuickPopoverOpen, setMobileQuickPopoverOpen] = useState(false);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [quickPopoverOpen, setQuickPopoverOpen] = useState(false);
+  const [openElementoMenuId, setOpenElementoMenuId] = useState<string | null>(
+    null
+  );
   const [expandedMobileLevelId, setExpandedMobileLevelId] = useState<
     string | null
   >(() => planos[0]?.id ?? null);
@@ -809,7 +812,11 @@ export function ObraDetalleClient({
         setElementos((prev) =>
           prev.map((el) => (el.id === elementoId ? result.elemento : el))
         );
-        setHistorial((prev) => [result.historial, ...prev]);
+        setHistorial((prev) =>
+          prev.some((h) => h.id === result.historial.id)
+            ? prev
+            : [result.historial, ...prev]
+        );
       }
       return;
     }
@@ -836,7 +843,9 @@ export function ObraDetalleClient({
       usuario_email: userEmail ?? "supervisor@levo.pe",
       created_at: nowIso,
     };
-    setHistorial((prev) => [newHist, ...prev]);
+    setHistorial((prev) =>
+      prev.some((h) => h.id === newHist.id) ? prev : [newHist, ...prev]
+    );
 
     const supabase = tryCreateBrowserClient();
     if (supabase) {
@@ -1973,9 +1982,15 @@ export function ObraDetalleClient({
                     return (
                       <div
                         key={pl.id}
-                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
                       >
-                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-50/80 dark:bg-slate-900 rounded-t-2xl border-b border-slate-100 dark:border-slate-800">
+                        <div
+                          className={`flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-50/80 dark:bg-slate-900 ${
+                            isExpanded
+                              ? "border-b border-slate-100 dark:border-slate-800"
+                              : ""
+                          }`}
+                        >
                           <button
                             type="button"
                             onClick={() => {
@@ -2073,7 +2088,8 @@ export function ObraDetalleClient({
                                         setActivePlanoId(pl.id);
                                         setDepartamentoFiltro(dep);
                                         setSelectedElementoId(null);
-                                        setMobileQuickPopoverOpen(false);
+                                        setQuickPopoverOpen(false);
+                                        setDrawerOpen(false);
                                         setRelocatingElementoId(null);
                                         setPlacementMode(false);
                                         setMobileViewerOpen(true);
@@ -2088,7 +2104,8 @@ export function ObraDetalleClient({
                                           setActivePlanoId(pl.id);
                                           setDepartamentoFiltro(dep);
                                           setSelectedElementoId(null);
-                                          setMobileQuickPopoverOpen(false);
+                                          setQuickPopoverOpen(false);
+                                          setDrawerOpen(false);
                                           setRelocatingElementoId(null);
                                           setPlacementMode(false);
                                           setMobileViewerOpen(true);
@@ -2430,7 +2447,10 @@ export function ObraDetalleClient({
 
             {/* Pantalla dividida: Plano del departamento (izq) + Tabla de elementos (der) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-              <div ref={viewerSectionRef} className="lg:col-span-7 min-w-0">
+              <div
+                ref={viewerSectionRef}
+                className="lg:col-span-7 min-w-0 relative"
+              >
                 <PlanoViewer
                   plano={activeDepartamentoPlano ?? activePlano}
                   headerTitle={
@@ -2443,7 +2463,10 @@ export function ObraDetalleClient({
                   selectedElementoId={selectedElementoId}
                   placementMode={placementMode}
                   relocatingElemento={relocatingElemento}
-                  onSelectElemento={(el) => setSelectedElementoId(el.id)}
+                  onSelectElemento={(el) => {
+                    setSelectedElementoId(el.id);
+                    setQuickPopoverOpen(true);
+                  }}
                   onPlaceAt={handlePlaceAt}
                   onRelocateElemento={handleRelocateElemento}
                   onCancelRelocate={() => setRelocatingElementoId(null)}
@@ -2457,9 +2480,86 @@ export function ObraDetalleClient({
                       : undefined
                   }
                 />
+
+                {quickPopoverOpen && !mobileViewerOpen && selectedElemento && (
+                  <div
+                    className="absolute inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/20 rounded-2xl"
+                    onClick={() => setQuickPopoverOpen(false)}
+                  >
+                    <div
+                      onClick={(e) => e.stopPropagation()}
+                      className="w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {selectedElemento.codigo}
+                        </span>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            title="Reubicar elemento"
+                            aria-label="Reubicar elemento"
+                            onClick={() => {
+                              setQuickPopoverOpen(false);
+                              handleStartRelocate(selectedElemento);
+                            }}
+                            className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+                          >
+                            <Move className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label="Cerrar ventana rápida"
+                            onClick={() => setQuickPopoverOpen(false)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-col gap-1">
+                        {(
+                          [
+                            "pendiente",
+                            "en_proceso",
+                            "en_sitio",
+                            "observado",
+                            "instalado",
+                          ] as EstadoElemento[]
+                        ).map((est) => {
+                          const estMeta = getEstadoMeta(est);
+                          const isCurrent = selectedElemento.estado === est;
+                          return (
+                            <button
+                              key={est}
+                              type="button"
+                              onClick={() => {
+                                handleUpdateElemento(selectedElemento.id, {
+                                  estado: est,
+                                });
+                                setQuickPopoverOpen(false);
+                              }}
+                              className={`w-full inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors text-left ${
+                                isCurrent
+                                  ? estMeta.badgeClass
+                                  : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700"
+                              }`}
+                            >
+                              <span
+                                className={`h-2 w-2 rounded-full shrink-0 ${estMeta.dotClass}`}
+                              />
+                              <span className="truncate">{estMeta.label}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                )}
               </div>
 
-              <section className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden">
+              <section className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
@@ -2502,8 +2602,11 @@ export function ObraDetalleClient({
                           <th className="py-2.5 px-3 whitespace-nowrap">
                             Estado
                           </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Medidas
+                          </th>
                           <th className="py-2.5 px-3 whitespace-nowrap text-right">
-                            Dim. / Acción
+                            Acción
                           </th>
                         </tr>
                       </thead>
@@ -2513,11 +2616,15 @@ export function ObraDetalleClient({
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
                           const isSelected = selectedElementoId === el.id;
+                          const menuOpen = openElementoMenuId === el.id;
 
                           return (
                             <tr
                               key={el.id}
-                              onClick={() => setSelectedElementoId(el.id)}
+                              onClick={() => {
+                                setOpenElementoMenuId(null);
+                                setSelectedElementoId(el.id);
+                              }}
                               className={`cursor-pointer transition-colors ${
                                 isRelocating
                                   ? "bg-amber-50/70 dark:bg-amber-950/30"
@@ -2526,13 +2633,8 @@ export function ObraDetalleClient({
                                   : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                               }`}
                             >
-                              <td className="py-2.5 px-3 whitespace-nowrap">
-                                <span className="font-semibold text-slate-900 dark:text-white block">
-                                  {el.codigo}
-                                </span>
-                                <span className="text-[11px] text-slate-400 dark:text-slate-500">
-                                  {el.zona}
-                                </span>
+                              <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 dark:text-white">
+                                {el.codigo}
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
                                 {tipoMeta.label}
@@ -2547,34 +2649,54 @@ export function ObraDetalleClient({
                                   {meta.label}
                                 </span>
                               </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap text-right">
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                                    {el.dimensiones}
-                                  </span>
-                                  <button
-                                    type="button"
-                                    title="Reubicar en plano"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      handleStartRelocate(el);
-                                    }}
-                                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-sky-600 dark:hover:text-sky-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                              <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                                {el.dimensiones || "—"}
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-right relative">
+                                <button
+                                  type="button"
+                                  aria-label={`Acciones de ${el.codigo}`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    setOpenElementoMenuId((prev) =>
+                                      prev === el.id ? null : el.id
+                                    );
+                                  }}
+                                  className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                                >
+                                  <MoreVertical className="h-3.5 w-3.5" />
+                                </button>
+
+                                {menuOpen && (
+                                  <div
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="absolute right-3 top-9 z-20 w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
                                   >
-                                    <Move className="h-3.5 w-3.5" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    title="Eliminar elemento"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      setConfirmDeleteTarget(el);
-                                    }}
-                                    className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors"
-                                  >
-                                    <Trash2 className="h-3.5 w-3.5" />
-                                  </button>
-                                </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenElementoMenuId(null);
+                                        setSelectedElementoId(el.id);
+                                        setDrawerOpen(true);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+                                    >
+                                      <Pencil className="h-3 w-3" />
+                                      Editar
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setOpenElementoMenuId(null);
+                                        setConfirmDeleteTarget(el);
+                                      }}
+                                      className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                      Eliminar
+                                    </button>
+                                  </div>
+                                )}
                               </td>
                             </tr>
                           );
@@ -2595,8 +2717,8 @@ export function ObraDetalleClient({
                     mobileFullscreen
                     onBackMobile={() => {
                       setMobileViewerOpen(false);
-                      setMobileDrawerDetailOpen(false);
-                      setMobileQuickPopoverOpen(false);
+                      setDrawerOpen(false);
+                      setQuickPopoverOpen(false);
                       setSelectedElementoId(null);
                       setRelocatingElementoId(null);
                       setPlacementMode(false);
@@ -2614,7 +2736,7 @@ export function ObraDetalleClient({
                     relocatingElemento={relocatingElemento}
                     onSelectElemento={(el) => {
                       setSelectedElementoId(el.id);
-                      setMobileQuickPopoverOpen(true);
+                      setQuickPopoverOpen(true);
                     }}
                     onPlaceAt={handlePlaceAt}
                     onRelocateElemento={handleRelocateElemento}
@@ -2631,36 +2753,44 @@ export function ObraDetalleClient({
                   />
 
                   {/* Ventana rápida flotante para cambiar estado al tocar un marcador */}
-                  {mobileQuickPopoverOpen && selectedElemento && (
+                  {quickPopoverOpen && selectedElemento && (
                     <div
                       className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/25"
-                      onClick={() => setMobileQuickPopoverOpen(false)}
+                      onClick={() => setQuickPopoverOpen(false)}
                     >
                       <div
                         onClick={(e) => e.stopPropagation()}
-                        className="w-full max-w-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5"
+                        className="w-56 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {selectedElemento.codigo} ·{" "}
-                              {getTipoMeta(selectedElemento.tipo).label}
-                            </p>
-                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                              Cambiar estado rápido
-                            </p>
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {selectedElemento.codigo}
+                          </span>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              title="Reubicar elemento"
+                              aria-label="Reubicar elemento"
+                              onClick={() => {
+                                setQuickPopoverOpen(false);
+                                handleStartRelocate(selectedElemento);
+                              }}
+                              className="p-1.5 rounded-lg border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/50"
+                            >
+                              <Move className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              aria-label="Cerrar ventana rápida"
+                              onClick={() => setQuickPopoverOpen(false)}
+                              className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            >
+                              <X className="h-4 w-4" />
+                            </button>
                           </div>
-                          <button
-                            type="button"
-                            aria-label="Cerrar ventana rápida"
-                            onClick={() => setMobileQuickPopoverOpen(false)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                          >
-                            <X className="h-4 w-4" />
-                          </button>
                         </div>
 
-                        <div className="grid grid-cols-2 gap-1.5">
+                        <div className="flex flex-col gap-1">
                           {(
                             [
                               "pendiente",
@@ -2680,9 +2810,9 @@ export function ObraDetalleClient({
                                   handleUpdateElemento(selectedElemento.id, {
                                     estado: est,
                                   });
-                                  setMobileQuickPopoverOpen(false);
+                                  setQuickPopoverOpen(false);
                                 }}
-                                className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                                className={`w-full inline-flex items-center gap-2 px-2.5 py-1.5 rounded-xl text-xs font-semibold border transition-colors text-left ${
                                   isCurrent
                                     ? estMeta.badgeClass
                                     : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
@@ -2701,90 +2831,58 @@ export function ObraDetalleClient({
                   )}
                 </div>
 
-                {/* Panel inferior ultra compacto */}
-                <div className="min-h-[84px] max-h-[115px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto px-3 py-2 flex items-center">
+                {/* Franja inferior ultra compacta (solo código, tipo, medida, estado + Editar/Eliminar solo ícono) */}
+                <div className="min-h-[68px] max-h-[88px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center">
                   {selectedElemento ? (
-                    <div className="w-full space-y-1.5">
-                      <div className="flex items-center justify-between gap-2">
+                    <div className="w-full flex items-center justify-between gap-2">
+                      <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex items-center gap-1.5 min-w-0">
                           <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {selectedElemento.codigo} ·{" "}
-                            {getTipoMeta(selectedElemento.tipo).label}
+                            {selectedElemento.codigo}
                           </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                            {selectedElemento.dimensiones || "Sin dim."}
+                          <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                            · {getTipoMeta(selectedElemento.tipo).label}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
+                            · {selectedElemento.dimensiones || "Sin medida"}
                           </span>
                         </div>
-                        <div className="flex items-center gap-1.5 shrink-0">
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                            getEstadoMeta(selectedElemento.estado).badgeClass
+                          }`}
+                        >
                           <span
-                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
-                              getEstadoMeta(selectedElemento.estado).badgeClass
+                            className={`h-1.5 w-1.5 rounded-full ${
+                              getEstadoMeta(selectedElemento.estado).dotClass
                             }`}
-                          >
-                            {getEstadoMeta(selectedElemento.estado).label}
-                          </span>
-                          <button
-                            type="button"
-                            aria-label="Deseleccionar elemento"
-                            onClick={() => {
-                              setMobileQuickPopoverOpen(false);
-                              setSelectedElementoId(null);
-                            }}
-                            className="p-0.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
-                          >
-                            <X className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
+                          />
+                          {getEstadoMeta(selectedElemento.estado).label}
+                        </span>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2">
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex-1">
-                          {(() => {
-                            const latest = historial.find(
-                              (h) =>
-                                h.elemento_id === selectedElemento.id &&
-                                (h.motivo_retraso || h.comentario)
-                            );
-                            const note =
-                              latest?.motivo_retraso || latest?.comentario;
-                            return note
-                              ? `${selectedElemento.zona} · ${note}`
-                              : `${selectedElemento.zona} · ${selectedElemento.piso}`;
-                          })()}
-                        </p>
-
-                        <div className="flex items-center gap-1 shrink-0">
-                          <button
-                            type="button"
-                            onClick={() => setMobileDrawerDetailOpen(true)}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
-                          >
-                            <Pencil className="h-3 w-3" />
-                            Editar
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMobileQuickPopoverOpen(false);
-                              handleStartRelocate(selectedElemento);
-                            }}
-                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold"
-                          >
-                            <Move className="h-3 w-3" />
-                            Reubicar
-                          </button>
-                          <button
-                            type="button"
-                            aria-label={`Eliminar ${selectedElemento.codigo}`}
-                            onClick={() => {
-                              setMobileQuickPopoverOpen(false);
-                              setConfirmDeleteTarget(selectedElemento);
-                            }}
-                            className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
-                        </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          title="Editar elemento"
+                          aria-label={`Editar ${selectedElemento.codigo}`}
+                          onClick={() => setDrawerOpen(true)}
+                          className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          title="Eliminar elemento"
+                          aria-label={`Eliminar ${selectedElemento.codigo}`}
+                          onClick={() => {
+                            setQuickPopoverOpen(false);
+                            setConfirmDeleteTarget(selectedElemento);
+                          }}
+                          className="p-2 rounded-xl border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
                       </div>
                     </div>
                   ) : (
@@ -3245,27 +3343,12 @@ export function ObraDetalleClient({
         </div>
       )}
 
-      {/* Drawer táctil de detalle y actualización en 1 toque */}
+      {/* Drawer táctil de detalle (solo se abre al elegir Editar) */}
       <ElementoDrawer
-        elemento={
-          mobileViewerOpen && !mobileDrawerDetailOpen ? null : selectedElemento
-        }
+        elemento={drawerOpen ? selectedElemento : null}
         historial={historial}
-        departamentosDisponibles={departamentosSugeridosParaInput}
         isDemoMode={isDemoMode}
-        onClose={() => {
-          if (mobileViewerOpen) {
-            setMobileDrawerDetailOpen(false);
-          } else {
-            setSelectedElementoId(null);
-          }
-        }}
-        onStartRelocate={handleStartRelocate}
-        onRequestDelete={(el) => {
-          setMobileDrawerDetailOpen(false);
-          setSelectedElementoId(null);
-          setConfirmDeleteTarget(el);
-        }}
+        onClose={() => setDrawerOpen(false)}
         onUpdateElemento={handleUpdateElemento}
       />
 
