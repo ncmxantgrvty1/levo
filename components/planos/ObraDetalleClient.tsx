@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -11,10 +11,13 @@ import {
   CalendarClock,
   CheckCircle2,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   ClipboardList,
   Clock,
+  FileText,
   History,
+  ImageUp,
   Layers,
   LayoutGrid,
   Loader2,
@@ -44,6 +47,7 @@ import { PlanoViewer } from "@/components/planos/PlanoViewer";
 import {
   DEMO_UPDATED_EVENT,
   createElemento as createDemoElemento,
+  createPlano as createDemoPlano,
   deleteDemoDepartamento,
   deleteDemoPlano,
   deleteElemento as deleteDemoElemento,
@@ -135,6 +139,82 @@ function resolveInitialTab(
     return initialTab;
   }
   return "resumen";
+}
+
+function HorizontalScrollStrip({
+  children,
+  className = "",
+  ariaLabel,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  ariaLabel: string;
+}) {
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const updateScrollButtons = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    updateScrollButtons();
+    el.addEventListener("scroll", updateScrollButtons, { passive: true });
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateScrollButtons);
+      observer.observe(el);
+    }
+    window.addEventListener("resize", updateScrollButtons);
+    return () => {
+      el.removeEventListener("scroll", updateScrollButtons);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateScrollButtons);
+    };
+  }, [updateScrollButtons, children]);
+
+  function scrollByAmount(dir: -1 | 1) {
+    const el = scrollRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 240, behavior: "smooth" });
+  }
+
+  return (
+    <div className="relative flex items-center gap-1.5 min-w-0">
+      {canScrollLeft && (
+        <button
+          type="button"
+          aria-label={`Desplazar ${ariaLabel} a la izquierda`}
+          onClick={() => scrollByAmount(-1)}
+          className="hidden md:inline-flex items-center justify-center h-7 w-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-xs shrink-0 transition-colors"
+        >
+          <ChevronLeft className="h-3.5 w-3.5" />
+        </button>
+      )}
+      <div
+        ref={scrollRef}
+        className={`flex flex-nowrap overflow-x-auto no-scrollbar pb-1 min-w-0 flex-1 ${className}`}
+      >
+        {children}
+      </div>
+      {canScrollRight && (
+        <button
+          type="button"
+          aria-label={`Desplazar ${ariaLabel} a la derecha`}
+          onClick={() => scrollByAmount(1)}
+          className="hidden md:inline-flex items-center justify-center h-7 w-7 rounded-full border border-slate-200 dark:border-slate-700 bg-white/95 dark:bg-slate-900/95 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shadow-xs shrink-0 transition-colors"
+        >
+          <ChevronRight className="h-3.5 w-3.5" />
+        </button>
+      )}
+    </div>
+  );
 }
 
 export function ObraDetalleClient({
@@ -229,8 +309,19 @@ export function ObraDetalleClient({
     return "todos";
   });
   const [customDepartamentos, setCustomDepartamentos] = useState<string[]>([]);
+  const [estadoFiltro, setEstadoFiltro] = useState<"todos" | EstadoElemento>(
+    "todos"
+  );
   const [nuevoDeptoModalOpen, setNuevoDeptoModalOpen] = useState(false);
   const [nuevoDeptoInput, setNuevoDeptoInput] = useState("");
+  const [nuevoDeptoFile, setNuevoDeptoFile] = useState<File | null>(null);
+  const [nuevoDeptoPreviewUrl, setNuevoDeptoPreviewUrl] = useState<
+    string | null
+  >(null);
+  const [nuevoDeptoUrlInput, setNuevoDeptoUrlInput] = useState("");
+  const [creatingDepto, setCreatingDepto] = useState(false);
+  const [nuevoDeptoError, setNuevoDeptoError] = useState<string | null>(null);
+  const nuevoDeptoFileRef = useRef<HTMLInputElement | null>(null);
   const [editingPlano, setEditingPlano] = useState<Plano | null>(null);
   const [editPlanoPiso, setEditPlanoPiso] = useState("");
   const [editPlanoNombre, setEditPlanoNombre] = useState("");
@@ -277,10 +368,27 @@ export function ObraDetalleClient({
   const [newResponsable, setNewResponsable] = useState("Cuadrilla Alpha");
   const [creatingElemento, setCreatingElemento] = useState(false);
 
-  const planosOrdenados = useMemo(
-    () => sortPlanosPorPiso(planosList),
-    [planosList]
-  );
+  const planosOrdenados = useMemo(() => {
+    const sorted = sortPlanosPorPiso(planosList);
+    const byPiso = new Map<string, Plano>();
+    for (const pl of sorted) {
+      const key = pl.piso.trim().toLowerCase();
+      const existing = byPiso.get(key);
+      if (!existing) {
+        byPiso.set(key, pl);
+      } else {
+        const isExistingGeneral =
+          !existing.zona?.trim() ||
+          existing.zona.trim().toLowerCase() === "general";
+        const isCurrentGeneral =
+          !pl.zona?.trim() || pl.zona.trim().toLowerCase() === "general";
+        if (!isExistingGeneral && isCurrentGeneral) {
+          byPiso.set(key, pl);
+        }
+      }
+    }
+    return Array.from(byPiso.values());
+  }, [planosList]);
 
   const activePlano = useMemo(
     () =>
@@ -372,12 +480,18 @@ export function ObraDetalleClient({
 
   // Elementos pertenecientes al nivel activo (no oculta niveles con 0 elementos)
   const elementosDelNivel = useMemo(() => {
+    if (!activePlano) return elementos;
+    const pisoNorm = activePlano.piso.trim().toLowerCase();
+    const levelPlanoIds = new Set(
+      planosList
+        .filter((pl) => pl.piso.trim().toLowerCase() === pisoNorm)
+        .map((pl) => pl.id)
+    );
     return elementos.filter((el) => {
-      if (!activePlano) return true;
-      if (el.plano_id) return el.plano_id === activePlano.id;
-      return el.piso === activePlano.piso;
+      if (el.plano_id && levelPlanoIds.has(el.plano_id)) return true;
+      return el.piso.trim().toLowerCase() === pisoNorm;
     });
-  }, [elementos, activePlano]);
+  }, [elementos, activePlano, planosList]);
 
   // Lista única de departamentos en el nivel activo + departamentos creados por el usuario
   const departamentosDelNivel = useMemo(() => {
@@ -421,6 +535,16 @@ export function ObraDetalleClient({
     );
   }, [elementosDelNivel, activeDepartamento]);
 
+  const elementosFiltradosDepartamento = useMemo(() => {
+    const norm = String(estadoFiltro || "todos")
+      .trim()
+      .toLowerCase();
+    if (norm === "todos") return elementosDelDepartamento;
+    return elementosDelDepartamento.filter(
+      (el) => String(el.estado ?? "").trim().toLowerCase() === norm
+    );
+  }, [elementosDelDepartamento, estadoFiltro]);
+
   function resolvePlanoForDepartamento(
     levelPlano: Plano | null,
     dep: string
@@ -461,18 +585,162 @@ export function ObraDetalleClient({
     return calcularResumenAvance(items);
   }
 
-  function handleCrearDepartamento(e: React.FormEvent) {
+  function resetNuevoDeptoModal() {
+    if (nuevoDeptoPreviewUrl && nuevoDeptoPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(nuevoDeptoPreviewUrl);
+    }
+    setNuevoDeptoInput("");
+    setNuevoDeptoFile(null);
+    setNuevoDeptoPreviewUrl(null);
+    setNuevoDeptoUrlInput("");
+    setNuevoDeptoError(null);
+    setNuevoDeptoModalOpen(false);
+  }
+
+  function handleSelectNuevoDeptoFile(file: File | null) {
+    if (nuevoDeptoPreviewUrl && nuevoDeptoPreviewUrl.startsWith("blob:")) {
+      URL.revokeObjectURL(nuevoDeptoPreviewUrl);
+    }
+    setNuevoDeptoError(null);
+    if (!file) {
+      setNuevoDeptoFile(null);
+      setNuevoDeptoPreviewUrl(null);
+      return;
+    }
+    setNuevoDeptoFile(file);
+    setNuevoDeptoUrlInput("");
+    if (file.type.startsWith("image/")) {
+      setNuevoDeptoPreviewUrl(URL.createObjectURL(file));
+    } else {
+      setNuevoDeptoPreviewUrl(null);
+    }
+  }
+
+  async function handleCrearDepartamento(e: React.FormEvent) {
     e.preventDefault();
     const depClean = nuevoDeptoInput.trim();
     if (!depClean) return;
+
+    const urlClean = nuevoDeptoUrlInput.trim();
+    setNuevoDeptoError(null);
+
+    if (nuevoDeptoFile || urlClean) {
+      setCreatingDepto(true);
+      try {
+        const targetPiso = activePlano?.piso ?? "Piso 01";
+        const planoNombre = `Plano ${depClean}`;
+        const planoId =
+          typeof crypto !== "undefined" && "randomUUID" in crypto
+            ? crypto.randomUUID()
+            : `plano-dep-${Date.now()}`;
+
+        if (isDemoMode) {
+          let archivoUrl = urlClean;
+          let archivoTipo: "imagen" | "pdf" = urlClean
+            .toLowerCase()
+            .includes(".pdf")
+            ? "pdf"
+            : "imagen";
+          let anchoPx: number | null = null;
+          let altoPx: number | null = null;
+
+          if (nuevoDeptoFile) {
+            const [converted, dims] = await Promise.all([
+              fileToDemoUrl(nuevoDeptoFile),
+              readImageDimensions(nuevoDeptoFile),
+            ]);
+            archivoUrl = converted.archivoUrl;
+            archivoTipo = converted.archivoTipo;
+            anchoPx = dims.width;
+            altoPx = dims.height;
+          }
+
+          const localPlano = createDemoPlano({
+            id: planoId,
+            proyecto_id: proyectoActivo.id,
+            nombre: planoNombre,
+            piso: targetPiso,
+            zona: depClean,
+            archivo_url: archivoUrl,
+            archivo_tipo: archivoTipo,
+            ancho_px: anchoPx,
+            alto_px: altoPx,
+          });
+          setPlanosList((prev) => [...prev, localPlano]);
+        } else {
+          const supabase = tryCreateBrowserClient();
+          if (!supabase) {
+            setNuevoDeptoError(
+              "No se pudo conectar con Supabase para subir el plano."
+            );
+            return;
+          }
+
+          let archivoUrl = urlClean;
+          let archivoTipo: "imagen" | "pdf" = urlClean
+            .toLowerCase()
+            .includes(".pdf")
+            ? "pdf"
+            : "imagen";
+          let anchoPx: number | null = null;
+          let altoPx: number | null = null;
+
+          if (nuevoDeptoFile) {
+            const uploaded = await uploadPlanoArchivo(supabase, {
+              proyectoId: proyectoActivo.id,
+              planoId,
+              file: nuevoDeptoFile,
+            });
+            archivoUrl = uploaded.publicUrl;
+            archivoTipo = uploaded.archivoTipo;
+            anchoPx = uploaded.anchoPx;
+            altoPx = uploaded.altoPx;
+          }
+
+          const { data: insertedPlano, error: insertError } = await supabase
+            .from("planos")
+            .insert({
+              id: planoId,
+              proyecto_id: proyectoActivo.id,
+              nombre: planoNombre,
+              piso: targetPiso,
+              zona: depClean,
+              archivo_url: archivoUrl,
+              archivo_tipo: archivoTipo,
+              ancho_px: anchoPx,
+              alto_px: altoPx,
+            })
+            .select()
+            .single();
+
+          if (insertError || !insertedPlano) {
+            setNuevoDeptoError(
+              insertError?.message ||
+                "No se pudo guardar el plano del departamento."
+            );
+            return;
+          }
+
+          setPlanosList((prev) => [...prev, insertedPlano as Plano]);
+        }
+      } catch (err) {
+        setNuevoDeptoError(
+          err instanceof Error
+            ? err.message
+            : "Error inesperado al subir el plano del departamento."
+        );
+        return;
+      } finally {
+        setCreatingDepto(false);
+      }
+    }
 
     setCustomDepartamentos((prev) =>
       prev.includes(depClean) ? prev : [...prev, depClean]
     );
     setDepartamentoFiltro(depClean);
     setNewDepartamento(depClean);
-    setNuevoDeptoInput("");
-    setNuevoDeptoModalOpen(false);
+    resetNuevoDeptoModal();
   }
 
   function openEditPlanoModal(pl: Plano) {
@@ -2221,9 +2489,9 @@ export function ObraDetalleClient({
             </div>
 
             {/* ESCRITORIO (md+): Vista dividida intacta */}
-            <div className="hidden md:block space-y-4">
+            <div className="hidden md:block min-w-0 space-y-4">
               {/* Niveles: encabezado con + Nuevo nivel a la derecha y cinta deslizable */}
-              <div className="space-y-2">
+              <div className="space-y-2 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Niveles
@@ -2238,7 +2506,7 @@ export function ObraDetalleClient({
                 </button>
               </div>
 
-              <div className="flex items-center flex-nowrap gap-2 overflow-x-auto no-scrollbar pb-1">
+              <HorizontalScrollStrip ariaLabel="niveles" className="gap-2">
                 {planosOrdenados.length === 0 ? (
                   <span className="text-xs text-slate-500 dark:text-slate-400 px-2 py-1">
                     Sin niveles registrados aún
@@ -2317,11 +2585,11 @@ export function ObraDetalleClient({
                     );
                   })
                 )}
-              </div>
+              </HorizontalScrollStrip>
             </div>
 
             {/* Departamentos: encabezado con + Departamento y Cuadro de vanos / Gemini a la derecha */}
-            <div className="space-y-2">
+            <div className="space-y-2 min-w-0">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                   Departamentos
@@ -2351,7 +2619,10 @@ export function ObraDetalleClient({
               </div>
 
               {/* Cinta horizontal deslizable de departamentos del nivel activo */}
-              <div className="flex items-stretch flex-nowrap gap-2.5 overflow-x-auto no-scrollbar pb-1">
+              <HorizontalScrollStrip
+                ariaLabel="departamentos"
+                className="items-stretch gap-2.5"
+              >
                 {departamentosDelNivel.map((dep) => {
                   const isSelected = activeDepartamento === dep;
                   const depElementos = elementosDelNivel.filter(
@@ -2442,7 +2713,7 @@ export function ObraDetalleClient({
                     </div>
                   );
                 })}
-              </div>
+              </HorizontalScrollStrip>
             </div>
 
             {/* Pantalla dividida: Plano del departamento (izq) + Tabla de elementos (der) */}
@@ -2463,6 +2734,8 @@ export function ObraDetalleClient({
                   selectedElementoId={selectedElementoId}
                   placementMode={placementMode}
                   relocatingElemento={relocatingElemento}
+                  statusFilter={estadoFiltro}
+                  onStatusFilterChange={setEstadoFiltro}
                   onSelectElemento={(el) => {
                     setSelectedElementoId(el.id);
                     setQuickPopoverOpen(true);
@@ -2566,13 +2839,16 @@ export function ObraDetalleClient({
                       {activeDepartamento || activePlano?.piso || "Elementos"}
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                      {elementosDelDepartamento.length}{" "}
-                      {elementosDelDepartamento.length === 1
+                      {elementosFiltradosDepartamento.length}{" "}
+                      {elementosFiltradosDepartamento.length === 1
                         ? "elemento"
-                        : "elementos"}{" "}
+                        : "elementos"}
+                      {estadoFiltro !== "todos"
+                        ? ` (de ${elementosDelDepartamento.length})`
+                        : ""}{" "}
                       ·{" "}
                       {
-                        elementosDelDepartamento.filter(
+                        elementosFiltradosDepartamento.filter(
                           (e) => e.estado === "instalado"
                         ).length
                       }{" "}
@@ -2588,6 +2864,21 @@ export function ObraDetalleClient({
                     &ldquo;Ubicar elemento&rdquo; o el cuadro de vanos para
                     agregarlos.
                   </p>
+                ) : elementosFiltradosDepartamento.length === 0 ? (
+                  <div className="px-4 py-8 text-center space-y-2">
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      No hay elementos con estado &ldquo;
+                      {getEstadoMeta(estadoFiltro).label}&rdquo; en{" "}
+                      {activeDepartamento || "este departamento"}.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setEstadoFiltro("todos")}
+                      className="inline-flex items-center px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+                    >
+                      Ver todos los estados
+                    </button>
+                  </div>
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-left border-collapse text-xs">
@@ -2611,7 +2902,7 @@ export function ObraDetalleClient({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {elementosDelDepartamento.map((el) => {
+                        {elementosFiltradosDepartamento.map((el) => {
                           const meta = getEstadoMeta(el?.estado);
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
@@ -2734,6 +3025,8 @@ export function ObraDetalleClient({
                     selectedElementoId={selectedElementoId}
                     placementMode={placementMode}
                     relocatingElemento={relocatingElemento}
+                    statusFilter={estadoFiltro}
+                    onStatusFilterChange={setEstadoFiltro}
                     onSelectElemento={(el) => {
                       setSelectedElementoId(el.id);
                       setQuickPopoverOpen(true);
@@ -2831,24 +3124,27 @@ export function ObraDetalleClient({
                   )}
                 </div>
 
-                {/* Franja inferior ultra compacta (solo código, tipo, medida, estado + Editar/Eliminar solo ícono) */}
-                <div className="min-h-[68px] max-h-[88px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center">
+                {/* Franja inferior ultra compacta: izq 2 líneas (código+tipo, medida completa), der badge + Editar/Eliminar */}
+                <div className="min-h-[68px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-3 py-2 flex items-center">
                   {selectedElemento ? (
-                    <div className="w-full flex items-center justify-between gap-2">
-                      <div className="min-w-0 flex-1 space-y-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="w-full flex items-center justify-between gap-2.5">
+                      <div className="min-w-0 flex-1 space-y-0.5">
+                        <div className="flex items-center gap-1 min-w-0">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white shrink-0">
                             {selectedElemento.codigo}
                           </span>
                           <span className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
                             · {getTipoMeta(selectedElemento.tipo).label}
                           </span>
-                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate tabular-nums">
-                            · {selectedElemento.dimensiones || "Sin medida"}
-                          </span>
                         </div>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums leading-tight break-words">
+                          {selectedElemento.dimensiones || "Sin medida"}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-1.5 shrink-0">
                         <span
-                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${
                             getEstadoMeta(selectedElemento.estado).badgeClass
                           }`}
                         >
@@ -2859,9 +3155,6 @@ export function ObraDetalleClient({
                           />
                           {getEstadoMeta(selectedElemento.estado).label}
                         </span>
-                      </div>
-
-                      <div className="flex items-center gap-1.5 shrink-0">
                         <button
                           type="button"
                           title="Editar elemento"
@@ -3071,7 +3364,7 @@ export function ObraDetalleClient({
       {nuevoDeptoModalOpen && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60"
-          onClick={() => setNuevoDeptoModalOpen(false)}
+          onClick={() => !creatingDepto && resetNuevoDeptoModal()}
         >
           <form
             onClick={(e) => e.stopPropagation()}
@@ -3085,8 +3378,9 @@ export function ObraDetalleClient({
               </h3>
               <button
                 type="button"
-                onClick={() => setNuevoDeptoModalOpen(false)}
-                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                disabled={creatingDepto}
+                onClick={resetNuevoDeptoModal}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 disabled:opacity-50"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -3107,32 +3401,101 @@ export function ObraDetalleClient({
               />
             </div>
 
-            <div className="flex flex-wrap gap-1.5">
-              {DEPARTAMENTOS_SUGERIDOS.map((sug) => (
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Plano del departamento (opcional)
+              </label>
+              <input
+                ref={nuevoDeptoFileRef}
+                type="file"
+                accept="image/*,application/pdf"
+                className="hidden"
+                onChange={(e) =>
+                  handleSelectNuevoDeptoFile(e.target.files?.[0] ?? null)
+                }
+              />
+
+              {nuevoDeptoFile ? (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60 p-2.5 flex items-center gap-2.5">
+                  <div className="h-12 w-14 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 overflow-hidden flex items-center justify-center shrink-0">
+                    {nuevoDeptoPreviewUrl ? (
+                      <img
+                        src={nuevoDeptoPreviewUrl}
+                        alt="Vista previa plano"
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <FileText className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-xs font-semibold text-slate-900 dark:text-white truncate">
+                      {nuevoDeptoFile.name}
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      {(nuevoDeptoFile.size / 1024).toFixed(0)} KB
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleSelectNuevoDeptoFile(null);
+                      if (nuevoDeptoFileRef.current) {
+                        nuevoDeptoFileRef.current.value = "";
+                      }
+                    }}
+                    aria-label="Quitar archivo"
+                    className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
                 <button
-                  key={sug}
                   type="button"
-                  onClick={() => setNuevoDeptoInput(sug)}
-                  className="px-2.5 py-1 rounded-full text-[11px] font-medium border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700"
+                  onClick={() => nuevoDeptoFileRef.current?.click()}
+                  className="w-full h-11 px-3 rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/40 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 flex items-center justify-center gap-2 transition-colors"
                 >
-                  {sug}
+                  <ImageUp className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                  Subir imagen o PDF del plano
                 </button>
-              ))}
+              )}
+
+              {!nuevoDeptoFile && (
+                <input
+                  type="url"
+                  value={nuevoDeptoUrlInput}
+                  onChange={(e) => setNuevoDeptoUrlInput(e.target.value)}
+                  placeholder="O pega URL del plano (https://...)"
+                  className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                />
+              )}
             </div>
+
+            {nuevoDeptoError && (
+              <p className="text-xs text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 rounded-xl px-3 py-2">
+                {nuevoDeptoError}
+              </p>
+            )}
 
             <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setNuevoDeptoModalOpen(false)}
-                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                disabled={creatingDepto}
+                onClick={resetNuevoDeptoModal}
+                className="flex-1 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-200 disabled:opacity-50"
               >
                 Cancelar
               </button>
               <button
                 type="submit"
-                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold"
+                disabled={creatingDepto}
+                className="flex-1 h-10 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 disabled:opacity-60"
               >
-                Agregar
+                {creatingDepto && (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                )}
+                {creatingDepto ? "Guardando..." : "Agregar"}
               </button>
             </div>
           </form>

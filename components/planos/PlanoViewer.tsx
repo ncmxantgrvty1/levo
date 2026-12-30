@@ -40,6 +40,8 @@ interface PlanoViewerProps {
   onCancelRelocate?: () => void;
   onTogglePlacementMode?: () => void;
   onOpenReplaceFile?: () => void;
+  statusFilter?: "todos" | EstadoElemento;
+  onStatusFilterChange?: (next: "todos" | EstadoElemento) => void;
   mobileFullscreen?: boolean;
   onBackMobile?: () => void;
 }
@@ -66,13 +68,24 @@ export function PlanoViewer({
   onCancelRelocate,
   onTogglePlacementMode,
   onOpenReplaceFile,
+  statusFilter: controlledStatusFilter,
+  onStatusFilterChange,
   mobileFullscreen = false,
   onBackMobile,
 }: PlanoViewerProps) {
   const [zoom, setZoom] = useState<number>(1);
-  const [statusFilter, setStatusFilter] = useState<"todos" | EstadoElemento>(
-    "todos"
-  );
+  const [internalStatusFilter, setInternalStatusFilter] = useState<
+    "todos" | EstadoElemento
+  >("todos");
+  const activeStatusFilter = controlledStatusFilter ?? internalStatusFilter;
+
+  function handleStatusFilterChange(next: "todos" | EstadoElemento) {
+    if (onStatusFilterChange) {
+      onStatusFilterChange(next);
+    } else {
+      setInternalStatusFilter(next);
+    }
+  }
   const [versionsOpen, setVersionsOpen] = useState(false);
   const [isPortrait, setIsPortrait] = useState<boolean>(() =>
     typeof window !== "undefined"
@@ -174,10 +187,17 @@ export function PlanoViewer({
     isPortrait &&
     Boolean(naturalSize && naturalSize.width > naturalSize.height);
 
+  const normalizedStatusFilter = String(activeStatusFilter || "todos")
+    .trim()
+    .toLowerCase();
   const visibleElementos =
-    mobileFullscreen && statusFilter !== "todos"
-      ? elementos.filter((el) => el.estado === statusFilter)
-      : elementos;
+    normalizedStatusFilter === "todos"
+      ? elementos
+      : elementos.filter(
+          (el) =>
+            String(el.estado ?? "").trim().toLowerCase() ===
+            normalizedStatusFilter
+        );
 
   /** Calcula coordenadas normalizadas [0..100]% respecto al contenedor escalado actual. */
   function computeCoordsFromClient(
@@ -349,9 +369,11 @@ export function PlanoViewer({
         <div className="flex items-center justify-between gap-2 whitespace-nowrap">
           <select
             aria-label="Filtrar marcadores por estado"
-            value={statusFilter}
+            value={activeStatusFilter}
             onChange={(e) =>
-              setStatusFilter(e.target.value as "todos" | EstadoElemento)
+              handleStatusFilterChange(
+                e.target.value as "todos" | EstadoElemento
+              )
             }
             className="h-8 w-36 sm:w-44 px-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 shrink-0 focus:outline-none"
           >
