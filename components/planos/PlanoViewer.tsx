@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   Clock,
   Crosshair,
   ExternalLink,
@@ -39,6 +40,8 @@ interface PlanoViewerProps {
   onCancelRelocate?: () => void;
   onTogglePlacementMode?: () => void;
   onOpenReplaceFile?: () => void;
+  mobileFullscreen?: boolean;
+  onBackMobile?: () => void;
 }
 
 const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2] as const;
@@ -63,6 +66,8 @@ export function PlanoViewer({
   onCancelRelocate,
   onTogglePlacementMode,
   onOpenReplaceFile,
+  mobileFullscreen = false,
+  onBackMobile,
 }: PlanoViewerProps) {
   const [zoom, setZoom] = useState<number>(1);
   const [versionsOpen, setVersionsOpen] = useState(false);
@@ -212,13 +217,37 @@ export function PlanoViewer({
   const interactiveMode = placementMode || Boolean(relocatingElemento);
 
   return (
-    <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col">
+    <div
+      className={
+        mobileFullscreen
+          ? "h-full flex flex-col bg-white dark:bg-slate-950 overflow-hidden"
+          : "bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs overflow-hidden flex flex-col"
+      }
+    >
       {/* Barra de herramientas superior */}
-      <div className="px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex flex-col gap-2.5">
-        <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-          <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white min-w-0 flex-1">
-            {headerTitle || plano.nombre}
-          </h3>
+      <div
+        className={
+          mobileFullscreen
+            ? "px-3 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50/90 dark:bg-slate-900 flex flex-col gap-2 shrink-0"
+            : "px-3 sm:px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-900/90 flex flex-col gap-2.5"
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            {mobileFullscreen && onBackMobile && (
+              <button
+                type="button"
+                onClick={onBackMobile}
+                aria-label="Volver a departamentos"
+                className="p-1.5 -ml-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 shrink-0"
+              >
+                <ArrowLeft className="h-4 w-4" />
+              </button>
+            )}
+            <h3 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white min-w-0 truncate">
+              {headerTitle || plano.nombre}
+            </h3>
+          </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
             {elementos.length}{" "}
             {elementos.length === 1 ? "marcador" : "marcadores"} · Zoom{" "}
@@ -226,7 +255,11 @@ export function PlanoViewer({
           </p>
         </div>
 
-        <div className="flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap">
+        <div
+          className={`flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap ${
+            mobileFullscreen ? "justify-between" : ""
+          }`}
+        >
           {/* Controles de zoom 25% a 200% */}
           <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shrink-0">
             <button
@@ -294,7 +327,7 @@ export function PlanoViewer({
             </span>
           </button>
 
-          {onOpenReplaceFile && (
+            {onOpenReplaceFile && (
             <button
               type="button"
               onClick={onOpenReplaceFile}
@@ -303,7 +336,9 @@ export function PlanoViewer({
               className="inline-flex items-center gap-1 px-2 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition-colors shrink-0"
             >
               <ImageUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span className="hidden sm:inline">Cambiar plano</span>
+              <span className={mobileFullscreen ? "inline" : "hidden sm:inline"}>
+                {mobileFullscreen ? "Plano" : "Cambiar plano"}
+              </span>
             </button>
           )}
 
@@ -354,7 +389,11 @@ export function PlanoViewer({
       )}
 
       {/* Área desplazable del plano */}
-      <div className="relative bg-slate-100 dark:bg-slate-950 overflow-auto max-h-[68vh] sm:max-h-[72vh] touch-pan-x touch-pan-y p-2 sm:p-3">
+      <div
+        className={`relative bg-slate-100 dark:bg-slate-950 overflow-auto touch-pan-x touch-pan-y p-2 sm:p-3 ${
+          mobileFullscreen ? "flex-1 min-h-0" : "max-h-[68vh] sm:max-h-[72vh]"
+        }`}
+      >
         {/* Indicador flotante sobre el visor en modo reubicación */}
         {relocatingElemento && (
           <div className="sticky top-2 z-30 mx-auto mb-2 w-fit max-w-full px-3.5 py-2 rounded-full bg-amber-500 text-slate-950 shadow-lg border border-amber-300 text-xs font-semibold flex items-center gap-2.5">
@@ -488,33 +527,35 @@ export function PlanoViewer({
       </div>
 
       {/* Pie informativo */}
-      <div className="px-4 py-2 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
-        <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
-          {(Object.keys(ESTADO_META) as Array<keyof typeof ESTADO_META>).map(
-            (estado) => {
-              const meta = getEstadoMeta(estado);
-              return (
-                <span
-                  key={estado}
-                  className="inline-flex items-center gap-1 whitespace-nowrap"
-                >
-                  <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} />
-                  {meta.label}
-                </span>
-              );
-            }
-          )}
+      {!mobileFullscreen && (
+        <div className="px-4 py-2 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400">
+          <div className="flex items-center gap-3 overflow-x-auto no-scrollbar">
+            {(Object.keys(ESTADO_META) as Array<keyof typeof ESTADO_META>).map(
+              (estado) => {
+                const meta = getEstadoMeta(estado);
+                return (
+                  <span
+                    key={estado}
+                    className="inline-flex items-center gap-1 whitespace-nowrap"
+                  >
+                    <span className={`h-2.5 w-2.5 rounded-full ${meta.dotClass}`} />
+                    {meta.label}
+                  </span>
+                );
+              }
+            )}
+          </div>
+          <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
+            <Maximize2 className="h-3 w-3" />
+            Zoom 25%–200% · Toca un pin para editar
+          </span>
         </div>
-        <span className="inline-flex items-center gap-1 text-slate-400 dark:text-slate-500">
-          <Maximize2 className="h-3 w-3" />
-          Zoom 25%–200% · Toca un pin para editar
-        </span>
-      </div>
+      )}
 
       {/* Modal de Historial de Versiones */}
       {versionsOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]"
+          className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-[1px]"
           onClick={() => setVersionsOpen(false)}
         >
           <div
