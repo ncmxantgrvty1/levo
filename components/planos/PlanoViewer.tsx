@@ -22,6 +22,7 @@ import {
   ESTADO_META,
   getEstadoMeta,
   type Elemento,
+  type EstadoElemento,
   type Plano,
   type PlanoVersion,
 } from "@/lib/types/levo";
@@ -70,7 +71,27 @@ export function PlanoViewer({
   onBackMobile,
 }: PlanoViewerProps) {
   const [zoom, setZoom] = useState<number>(1);
+  const [statusFilter, setStatusFilter] = useState<"todos" | EstadoElemento>(
+    "todos"
+  );
   const [versionsOpen, setVersionsOpen] = useState(false);
+  const [isPortrait, setIsPortrait] = useState<boolean>(() =>
+    typeof window !== "undefined"
+      ? window.innerHeight > window.innerWidth
+      : true
+  );
+  const [naturalSize, setNaturalSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(() =>
+    plano?.ancho_px && plano?.alto_px
+      ? { width: plano.ancho_px, height: plano.alto_px }
+      : null
+  );
+  const [viewportSize, setViewportSize] = useState<{
+    width: number;
+    height: number;
+  }>({ width: 0, height: 0 });
   const [dragState, setDragState] = useState<{
     id: string;
     posX: number;
@@ -78,6 +99,38 @@ export function PlanoViewer({
     moved: boolean;
   } | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!mobileFullscreen) return;
+
+    const updateOrientation = () => {
+      setIsPortrait(window.innerHeight > window.innerWidth);
+    };
+    updateOrientation();
+    window.addEventListener("resize", updateOrientation);
+    window.addEventListener("orientationchange", updateOrientation);
+
+    const el = viewportRef.current;
+    let observer: ResizeObserver | null = null;
+    if (el && typeof ResizeObserver !== "undefined") {
+      const updateSize = () => {
+        setViewportSize({
+          width: el.clientWidth,
+          height: el.clientHeight,
+        });
+      };
+      updateSize();
+      observer = new ResizeObserver(updateSize);
+      observer.observe(el);
+    }
+
+    return () => {
+      window.removeEventListener("resize", updateOrientation);
+      window.removeEventListener("orientationchange", updateOrientation);
+      observer?.disconnect();
+    };
+  }, [mobileFullscreen]);
 
   // Permitir cancelar el modo reubicación o colocación con la tecla Escape
   useEffect(() => {
@@ -115,6 +168,18 @@ export function PlanoViewer({
     setZoom(1);
   }
 
+  const isPdf = plano?.archivo_tipo === "pdf";
+  const shouldRotate =
+    mobileFullscreen &&
+    !isPdf &&
+    isPortrait &&
+    Boolean(naturalSize && naturalSize.width > naturalSize.height);
+
+  const visibleElementos =
+    mobileFullscreen && statusFilter !== "todos"
+      ? elementos.filter((el) => el.estado === statusFilter)
+      : elementos;
+
   /** Calcula coordenadas normalizadas [0..100]% respecto al contenedor escalado actual. */
   function computeCoordsFromClient(
     clientX: number,
@@ -126,6 +191,12 @@ export function PlanoViewer({
 
     const rawX = ((clientX - rect.left) / rect.width) * 100;
     const rawY = ((clientY - rect.top) / rect.height) * 100;
+    if (shouldRotate) {
+      return {
+        posX: clampPct(rawY),
+        posY: clampPct(100 - rawX),
+      };
+    }
     return {
       posX: clampPct(rawX),
       posY: clampPct(rawY),
@@ -213,8 +284,29 @@ export function PlanoViewer({
     );
   }
 
-  const isPdf = plano.archivo_tipo === "pdf";
   const interactiveMode = placementMode || Boolean(relocatingElemento);
+
+  let rotatedBox: {
+    visW: number;
+    visH: number;
+  } | null = null;
+  if (
+    shouldRotate &&
+    naturalSize &&
+    viewportSize.width > 0 &&
+    viewportSize.height > 0
+  ) {
+    const availW = Math.max(120, viewportSize.width - 16);
+    const availH = Math.max(120, viewportSize.height - 16);
+    const baseScale = Math.min(
+      availW / naturalSize.height,
+      availH / naturalSize.width
+    );
+    rotatedBox = {
+      visW: Math.round(naturalSize.height * baseScale * zoom),
+      visH: Math.round(naturalSize.width * baseScale * zoom),
+    };
+  }
 
   return (
     <div
@@ -249,17 +341,42 @@ export function PlanoViewer({
             </h3>
           </div>
           <p className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap shrink-0 tabular-nums">
-            {elementos.length}{" "}
-            {elementos.length === 1 ? "marcador" : "marcadores"} · Zoom{" "}
+            {visibleElementos.length}{" "}
+            {visibleElementos.length === 1 ? "marcador" : "marcadores"} · Zoom{" "}
             {Math.round(zoom * 100)}%
           </p>
         </div>
 
         <div
-          className={`flex items-center gap-1 sm:gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap ${
+          className={`flex items-center gap-1.5 overflow-x-auto no-scrollbar whitespace-nowrap ${
             mobileFullscreen ? "justify-between" : ""
           }`}
         >
+          {mobileFullscreen && (
+            <select
+              aria-label="Filtrar marcadores por estado"
+              value={statusFilter}
+              onChange={(e) =>
+                setStatusFilter(e.target.value as "todos" | EstadoElemento)
+              }
+              className="h-7 px-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200 shrink-0 focus:outline-none"
+            >
+              <option value="todos">Todos</option>
+              <option value="instalado">Instalado</option>
+              <option value="observado">Observado</option>
+              <option value="en_proceso">En proceso</option>
+              <option value="en_sitio">En sitio</option>
+              <option value="pendiente">Pendiente</option>
+            </select>
+          )}
+
+          <div
+            className={
+              mobileFullscreen
+                ? "flex items-center justify-end gap-1 whitespace-nowrap shrink-0 ml-auto"
+                : "flex items-center gap-1 sm:gap-1.5 whitespace-nowrap"
+            }
+          >
           {/* Controles de zoom 25% a 200% */}
           <div className="inline-flex items-center rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-0.5 shrink-0">
             <button
@@ -367,6 +484,7 @@ export function PlanoViewer({
               )}
             </button>
           )}
+          </div>
         </div>
       </div>
 
@@ -390,6 +508,7 @@ export function PlanoViewer({
 
       {/* Área desplazable del plano */}
       <div
+        ref={viewportRef}
         className={`relative bg-slate-100 dark:bg-slate-950 overflow-auto touch-pan-x touch-pan-y p-2 sm:p-3 ${
           mobileFullscreen ? "flex-1 min-h-0" : "max-h-[68vh] sm:max-h-[72vh]"
         }`}
@@ -415,113 +534,151 @@ export function PlanoViewer({
         )}
 
         <div
-          ref={surfaceRef}
-          onClick={handleSurfaceClick}
-          style={{ width: `${zoom * 100}%` }}
-          className={`relative mx-auto select-none bg-white shadow-xs ${
-            interactiveMode ? "cursor-crosshair" : "cursor-default"
-          }`}
+          style={
+            rotatedBox
+              ? { width: `${rotatedBox.visW}px`, height: `${rotatedBox.visH}px` }
+              : undefined
+          }
+          className={rotatedBox ? "relative mx-auto" : "w-full"}
         >
-          {isPdf ? (
-            <div className="relative w-full aspect-[16/10] bg-white">
-              <object
-                data={`${plano.archivo_url}#toolbar=0&navpanes=0`}
-                type="application/pdf"
-                className={`w-full h-full ${
-                  interactiveMode ? "pointer-events-none" : "pointer-events-auto"
-                }`}
-              >
-                <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
-                  <FileText className="h-10 w-10 text-slate-400 mb-2" />
-                  <p className="text-sm font-semibold text-slate-700">
-                    Vista previa PDF no disponible en este navegador móvil
-                  </p>
-                  <a
-                    href={plano.archivo_url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
-                  >
-                    Abrir PDF externo
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </a>
-                </div>
-              </object>
-            </div>
-          ) : (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={plano.archivo_url}
-              alt={plano.nombre}
-              draggable={false}
-              className="w-full h-auto block"
-            />
-          )}
-
-          {/* Capa de marcadores posicionados en porcentaje respecto al contenedor escalado */}
-          <div className="absolute inset-0 pointer-events-none">
-            {elementos.map((el) => {
-              const meta = getEstadoMeta(el?.estado);
-              const isSelected = el.id === selectedElementoId;
-              const isRelocating = relocatingElemento?.id === el.id;
-              const isDragging = dragState?.id === el.id;
-
-              const leftPct = isDragging
-                ? dragState.posX
-                : clampPct(el.pos_x ?? 50);
-              const topPct = isDragging
-                ? dragState.posY
-                : clampPct(el.pos_y ?? 50);
-
-              const isCompactZoom = zoom < 0.65 && !isSelected && !isRelocating;
-
-              return (
-                <button
-                  key={el.id}
-                  type="button"
-                  onPointerDown={(e) => handlePinPointerDown(e, el)}
-                  onPointerMove={(e) => handlePinPointerMove(e, el)}
-                  onPointerUp={(e) => handlePinPointerUp(e, el)}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    if (isRelocating) return;
-                    onSelectElemento(el);
-                  }}
-                  style={{
-                    left: `${leftPct}%`,
-                    top: `${topPct}%`,
-                  }}
-                  title={`${el.codigo} · ${meta.label}`}
-                  aria-label={`${el.codigo} - ${meta.label}`}
-                  className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 group flex items-center gap-1 rounded-full border-[1.5px] text-[9px] sm:text-[10px] font-semibold shadow-sm transition-transform ${
-                    isCompactZoom
-                      ? "h-3.5 w-3.5 p-0 justify-center hover:w-auto hover:h-auto hover:px-1.5 hover:py-0.5 hover:z-30"
-                      : "px-1.5 py-0.5"
-                  } ${
-                    meta.markerClass
-                  } ${
-                    isRelocating
-                      ? "scale-120 ring-4 ring-amber-400 cursor-grab active:cursor-grabbing z-30 touch-none"
-                      : isSelected
-                      ? "scale-110 ring-3 ring-slate-900/25 dark:ring-white/40 z-20"
-                      : "hover:scale-105 active:scale-95 z-10"
+          <div
+            ref={surfaceRef}
+            onClick={handleSurfaceClick}
+            style={
+              rotatedBox
+                ? {
+                    width: `${rotatedBox.visH}px`,
+                    height: `${rotatedBox.visW}px`,
+                    transform: "translate(-50%, -50%) rotate(90deg)",
+                  }
+                : { width: `${zoom * 100}%` }
+            }
+            className={`${
+              rotatedBox ? "absolute top-1/2 left-1/2" : "relative mx-auto"
+            } select-none bg-white shadow-xs ${
+              interactiveMode ? "cursor-crosshair" : "cursor-default"
+            }`}
+          >
+            {isPdf ? (
+              <div className="relative w-full aspect-[16/10] bg-white">
+                <object
+                  data={`${plano.archivo_url}#toolbar=0&navpanes=0`}
+                  type="application/pdf"
+                  className={`w-full h-full ${
+                    interactiveMode ? "pointer-events-none" : "pointer-events-auto"
                   }`}
                 >
-                  {isRelocating && <Move className="h-2.5 w-2.5 shrink-0" />}
-                  <span
-                    className={`leading-none ${
-                      isCompactZoom ? "hidden group-hover:inline" : ""
+                  <div className="flex flex-col items-center justify-center h-full p-6 text-center bg-slate-50">
+                    <FileText className="h-10 w-10 text-slate-400 mb-2" />
+                    <p className="text-sm font-semibold text-slate-700">
+                      Vista previa PDF no disponible en este navegador móvil
+                    </p>
+                    <a
+                      href={plano.archivo_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-3 inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold"
+                    >
+                      Abrir PDF externo
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                </object>
+              </div>
+            ) : (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={plano.archivo_url}
+                alt={plano.nombre}
+                draggable={false}
+                onLoad={(e) => {
+                  const img = e.currentTarget;
+                  if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                    setNaturalSize((prev) =>
+                      prev &&
+                      prev.width === img.naturalWidth &&
+                      prev.height === img.naturalHeight
+                        ? prev
+                        : { width: img.naturalWidth, height: img.naturalHeight }
+                    );
+                  }
+                }}
+                className={
+                  rotatedBox
+                    ? "w-full h-full block object-fill"
+                    : "w-full h-auto block"
+                }
+              />
+            )}
+
+            {/* Capa de marcadores posicionados en porcentaje respecto al contenedor escalado */}
+            <div className="absolute inset-0 pointer-events-none">
+              {visibleElementos.map((el) => {
+                const meta = getEstadoMeta(el?.estado);
+                const isSelected = el.id === selectedElementoId;
+                const isRelocating = relocatingElemento?.id === el.id;
+                const isDragging = dragState?.id === el.id;
+
+                const leftPct = isDragging
+                  ? dragState.posX
+                  : clampPct(el.pos_x ?? 50);
+                const topPct = isDragging
+                  ? dragState.posY
+                  : clampPct(el.pos_y ?? 50);
+
+                const isCompactZoom =
+                  zoom < 0.65 && !isSelected && !isRelocating;
+
+                return (
+                  <button
+                    key={el.id}
+                    type="button"
+                    onPointerDown={(e) => handlePinPointerDown(e, el)}
+                    onPointerMove={(e) => handlePinPointerMove(e, el)}
+                    onPointerUp={(e) => handlePinPointerUp(e, el)}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (isRelocating) return;
+                      onSelectElemento(el);
+                    }}
+                    style={{
+                      left: `${leftPct}%`,
+                      top: `${topPct}%`,
+                    }}
+                    title={`${el.codigo} · ${meta.label}`}
+                    aria-label={`${el.codigo} - ${meta.label}`}
+                    className={`pointer-events-auto absolute -translate-x-1/2 -translate-y-1/2 ${
+                      shouldRotate ? "-rotate-90" : ""
+                    } group flex items-center gap-1 rounded-full border-[1.5px] text-[9px] sm:text-[10px] font-semibold shadow-sm transition-transform ${
+                      isCompactZoom
+                        ? "h-3.5 w-3.5 p-0 justify-center hover:w-auto hover:h-auto hover:px-1.5 hover:py-0.5 hover:z-30"
+                        : "px-1.5 py-0.5"
+                    } ${
+                      meta.markerClass
+                    } ${
+                      isRelocating
+                        ? "scale-120 ring-4 ring-amber-400 cursor-grab active:cursor-grabbing z-30 touch-none"
+                        : isSelected
+                        ? "scale-110 ring-3 ring-slate-900/25 dark:ring-white/40 z-20"
+                        : "hover:scale-105 active:scale-95 z-10"
                     }`}
                   >
-                    {el.codigo}
-                  </span>
-                  {!isCompactZoom &&
-                    (el.estado === "observado" || el.dias_retraso > 0) && (
-                      <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />
-                    )}
-                </button>
-              );
-            })}
+                    {isRelocating && <Move className="h-2.5 w-2.5 shrink-0" />}
+                    <span
+                      className={`leading-none ${
+                        isCompactZoom ? "hidden group-hover:inline" : ""
+                      }`}
+                    >
+                      {el.codigo}
+                    </span>
+                    {!isCompactZoom &&
+                      (el.estado === "observado" || el.dias_retraso > 0) && (
+                        <span className="h-1.5 w-1.5 rounded-full bg-white animate-ping" />
+                      )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

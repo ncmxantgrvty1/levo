@@ -9,7 +9,6 @@ import {
   Building,
   Building2,
   CalendarClock,
-  Camera,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -20,6 +19,7 @@ import {
   LayoutGrid,
   Loader2,
   MapPin,
+  MoreVertical,
   Move,
   Pencil,
   Plus,
@@ -253,9 +253,11 @@ export function ObraDetalleClient({
   const [nuevoNivelOpen, setNuevoNivelOpen] = useState(false);
   const [mobileViewerOpen, setMobileViewerOpen] = useState(false);
   const [mobileDrawerDetailOpen, setMobileDrawerDetailOpen] = useState(false);
-  const [collapsedMobileLevels, setCollapsedMobileLevels] = useState<
-    Record<string, boolean>
-  >({});
+  const [mobileQuickPopoverOpen, setMobileQuickPopoverOpen] = useState(false);
+  const [expandedMobileLevelId, setExpandedMobileLevelId] = useState<
+    string | null
+  >(() => planos[0]?.id ?? null);
+  const [openDepMenuKey, setOpenDepMenuKey] = useState<string | null>(null);
   const [realtimeActive, setRealtimeActive] = useState(false);
   const [replacingFile, setReplacingFile] = useState(false);
   const [statusBanner, setStatusBanner] = useState<{
@@ -1910,7 +1912,7 @@ export function ObraDetalleClient({
               className="hidden"
             />
 
-            {/* SMARTPHONE (< md): Niveles agrupados y Departamentos en tarjetas verticales 2 columnas */}
+            {/* SMARTPHONE (< md): Niveles en acordeón estricto + Departamentos en 1 fila deslizable */}
             <div className="md:hidden space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -1941,9 +1943,9 @@ export function ObraDetalleClient({
                   Sin niveles registrados aún. Crea uno con &ldquo;+ Nivel&rdquo;.
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-2.5">
                   {planosOrdenados.map((pl) => {
-                    const isExpanded = !collapsedMobileLevels[pl.id];
+                    const isExpanded = expandedMobileLevelId === pl.id;
                     const lvlResumen = getLevelResumen(pl);
                     const lvlElementos = elementos.filter(
                       (el) =>
@@ -1971,17 +1973,17 @@ export function ObraDetalleClient({
                     return (
                       <div
                         key={pl.id}
-                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
+                        className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"
                       >
-                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-50/80 dark:bg-slate-900 border-b border-slate-100 dark:border-slate-800">
+                        <div className="flex items-center justify-between gap-2 px-3 py-2.5 bg-slate-50/80 dark:bg-slate-900 rounded-t-2xl border-b border-slate-100 dark:border-slate-800">
                           <button
                             type="button"
-                            onClick={() =>
-                              setCollapsedMobileLevels((prev) => ({
-                                ...prev,
-                                [pl.id]: !prev[pl.id],
-                              }))
-                            }
+                            onClick={() => {
+                              setOpenDepMenuKey(null);
+                              setExpandedMobileLevelId((prev) =>
+                                prev === pl.id ? null : pl.id
+                              );
+                            }}
                             className="flex items-center gap-2 min-w-0 flex-1 text-left"
                           >
                             {isExpanded ? (
@@ -2036,7 +2038,7 @@ export function ObraDetalleClient({
                                 Sin departamentos en este nivel.
                               </p>
                             ) : (
-                              <div className="grid grid-cols-2 gap-2.5">
+                              <div className="flex flex-nowrap overflow-x-auto no-scrollbar gap-2.5 pb-1">
                                 {lvlDepartamentos.map((dep) => {
                                   const depElementos = lvlElementos.filter(
                                     (el) =>
@@ -2058,6 +2060,8 @@ export function ObraDetalleClient({
                                     !depPlano?.archivo_url
                                       ?.toLowerCase()
                                       .includes(".pdf");
+                                  const menuKey = `${pl.id}::${dep}`;
+                                  const menuOpen = openDepMenuKey === menuKey;
 
                                   return (
                                     <div
@@ -2065,9 +2069,11 @@ export function ObraDetalleClient({
                                       role="button"
                                       tabIndex={0}
                                       onClick={() => {
+                                        setOpenDepMenuKey(null);
                                         setActivePlanoId(pl.id);
                                         setDepartamentoFiltro(dep);
                                         setSelectedElementoId(null);
+                                        setMobileQuickPopoverOpen(false);
                                         setRelocatingElementoId(null);
                                         setPlacementMode(false);
                                         setMobileViewerOpen(true);
@@ -2078,17 +2084,19 @@ export function ObraDetalleClient({
                                           e.key === " "
                                         ) {
                                           e.preventDefault();
+                                          setOpenDepMenuKey(null);
                                           setActivePlanoId(pl.id);
                                           setDepartamentoFiltro(dep);
                                           setSelectedElementoId(null);
+                                          setMobileQuickPopoverOpen(false);
                                           setRelocatingElementoId(null);
                                           setPlacementMode(false);
                                           setMobileViewerOpen(true);
                                         }
                                       }}
-                                      className="flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 overflow-hidden text-left active:scale-[0.98] transition-transform cursor-pointer"
+                                      className="relative w-[155px] shrink-0 flex flex-col rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/60 text-left active:scale-[0.98] transition-transform cursor-pointer"
                                     >
-                                      <div className="aspect-[4/3] w-full bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center relative border-b border-slate-200/70 dark:border-slate-800">
+                                      <div className="aspect-[4/3] w-full rounded-t-xl bg-slate-100 dark:bg-slate-800 overflow-hidden flex items-center justify-center relative border-b border-slate-200/70 dark:border-slate-800">
                                         {depHasImage && depPlano?.archivo_url ? (
                                           // eslint-disable-next-line @next/next/no-img-element
                                           <img
@@ -2101,7 +2109,54 @@ export function ObraDetalleClient({
                                         )}
                                       </div>
 
-                                      <div className="p-2.5 flex flex-col gap-1.5 flex-1">
+                                      <button
+                                        type="button"
+                                        aria-label={`Opciones de ${dep}`}
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          setOpenDepMenuKey((prev) =>
+                                            prev === menuKey ? null : menuKey
+                                          );
+                                        }}
+                                        className="absolute top-1.5 right-1.5 p-1 rounded-lg bg-white/90 dark:bg-slate-900/90 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 shadow-2xs z-10"
+                                      >
+                                        <MoreVertical className="h-3.5 w-3.5" />
+                                      </button>
+
+                                      {menuOpen && (
+                                        <div
+                                          onClick={(e) => e.stopPropagation()}
+                                          className="absolute top-8 right-1.5 z-20 w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1"
+                                        >
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenDepMenuKey(null);
+                                              setActivePlanoId(pl.id);
+                                              openEditDepModal(dep);
+                                            }}
+                                            className="w-full px-2.5 py-1.5 text-left text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+                                          >
+                                            <Pencil className="h-3 w-3" />
+                                            Editar
+                                          </button>
+                                          <button
+                                            type="button"
+                                            onClick={() => {
+                                              setOpenDepMenuKey(null);
+                                              setActivePlanoId(pl.id);
+                                              setDeleteDepWithElements(false);
+                                              setDeletingDep(dep);
+                                            }}
+                                            className="w-full px-2.5 py-1.5 text-left text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+                                          >
+                                            <Trash2 className="h-3 w-3" />
+                                            Eliminar
+                                          </button>
+                                        </div>
+                                      )}
+
+                                      <div className="p-2 flex flex-col gap-1.5 flex-1">
                                         <div className="flex items-center justify-between gap-1">
                                           <span className="text-xs font-semibold text-slate-900 dark:text-white truncate">
                                             {dep}
@@ -2532,15 +2587,16 @@ export function ObraDetalleClient({
             </div>
             </div>
 
-            {/* SMARTPHONE (< md): Visor a pantalla completa + panel inferior fijo */}
+            {/* SMARTPHONE (< md): Visor a pantalla completa + popover rápido + panel inferior ultra compacto */}
             {mobileViewerOpen && (
               <div className="md:hidden fixed inset-0 z-50 flex flex-col bg-white dark:bg-slate-950">
-                <div className="flex-1 min-h-0 flex flex-col">
+                <div className="relative flex-1 min-h-0 flex flex-col">
                   <PlanoViewer
                     mobileFullscreen
                     onBackMobile={() => {
                       setMobileViewerOpen(false);
                       setMobileDrawerDetailOpen(false);
+                      setMobileQuickPopoverOpen(false);
                       setSelectedElementoId(null);
                       setRelocatingElementoId(null);
                       setPlacementMode(false);
@@ -2556,7 +2612,10 @@ export function ObraDetalleClient({
                     selectedElementoId={selectedElementoId}
                     placementMode={placementMode}
                     relocatingElemento={relocatingElemento}
-                    onSelectElemento={(el) => setSelectedElementoId(el.id)}
+                    onSelectElemento={(el) => {
+                      setSelectedElementoId(el.id);
+                      setMobileQuickPopoverOpen(true);
+                    }}
                     onPlaceAt={handlePlaceAt}
                     onRelocateElemento={handleRelocateElemento}
                     onCancelRelocate={() => setRelocatingElementoId(null)}
@@ -2570,25 +2629,129 @@ export function ObraDetalleClient({
                         : undefined
                     }
                   />
+
+                  {/* Ventana rápida flotante para cambiar estado al tocar un marcador */}
+                  {mobileQuickPopoverOpen && selectedElemento && (
+                    <div
+                      className="absolute inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/25"
+                      onClick={() => setMobileQuickPopoverOpen(false)}
+                    >
+                      <div
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full max-w-xs rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl p-3 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              {selectedElemento.codigo} ·{" "}
+                              {getTipoMeta(selectedElemento.tipo).label}
+                            </p>
+                            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                              Cambiar estado rápido
+                            </p>
+                          </div>
+                          <button
+                            type="button"
+                            aria-label="Cerrar ventana rápida"
+                            onClick={() => setMobileQuickPopoverOpen(false)}
+                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {(
+                            [
+                              "pendiente",
+                              "en_proceso",
+                              "en_sitio",
+                              "observado",
+                              "instalado",
+                            ] as EstadoElemento[]
+                          ).map((est) => {
+                            const estMeta = getEstadoMeta(est);
+                            const isCurrent = selectedElemento.estado === est;
+                            return (
+                              <button
+                                key={est}
+                                type="button"
+                                onClick={() => {
+                                  handleUpdateElemento(selectedElemento.id, {
+                                    estado: est,
+                                  });
+                                  setMobileQuickPopoverOpen(false);
+                                }}
+                                className={`inline-flex items-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-colors ${
+                                  isCurrent
+                                    ? estMeta.badgeClass
+                                    : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+                                }`}
+                              >
+                                <span
+                                  className={`h-2 w-2 rounded-full shrink-0 ${estMeta.dotClass}`}
+                                />
+                                <span className="truncate">{estMeta.label}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                {/* Panel inferior fijo compacto */}
-                <div className="h-[196px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto px-3 py-2.5">
+                {/* Panel inferior ultra compacto */}
+                <div className="min-h-[84px] max-h-[115px] shrink-0 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-y-auto px-3 py-2 flex items-center">
                   {selectedElemento ? (
-                    <div className="space-y-2">
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <p className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                    <div className="w-full space-y-1.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
                             {selectedElemento.codigo} ·{" "}
-                            {getTipoMeta(selectedElemento.tipo).label} ·{" "}
-                            <span className="font-medium text-slate-500 dark:text-slate-400">
-                              {selectedElemento.dimensiones || "Sin dim."}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5">
-                            {selectedElemento.zona} · {selectedElemento.piso}
-                          </p>
+                            {getTipoMeta(selectedElemento.tipo).label}
+                          </span>
+                          <span className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {selectedElemento.dimensiones || "Sin dim."}
+                          </span>
                         </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <span
+                            className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ${
+                              getEstadoMeta(selectedElemento.estado).badgeClass
+                            }`}
+                          >
+                            {getEstadoMeta(selectedElemento.estado).label}
+                          </span>
+                          <button
+                            type="button"
+                            aria-label="Deseleccionar elemento"
+                            onClick={() => {
+                              setMobileQuickPopoverOpen(false);
+                              setSelectedElementoId(null);
+                            }}
+                            className="p-0.5 rounded-md text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate flex-1">
+                          {(() => {
+                            const latest = historial.find(
+                              (h) =>
+                                h.elemento_id === selectedElemento.id &&
+                                (h.motivo_retraso || h.comentario)
+                            );
+                            const note =
+                              latest?.motivo_retraso || latest?.comentario;
+                            return note
+                              ? `${selectedElemento.zona} · ${note}`
+                              : `${selectedElemento.zona} · ${selectedElemento.piso}`;
+                          })()}
+                        </p>
 
                         <div className="flex items-center gap-1 shrink-0">
                           <button
@@ -2596,120 +2759,38 @@ export function ObraDetalleClient({
                             onClick={() => setMobileDrawerDetailOpen(true)}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-[11px] font-semibold text-slate-700 dark:text-slate-200"
                           >
-                            <Camera className="h-3 w-3 text-sky-600 dark:text-sky-400" />
-                            Evidencia
+                            <Pencil className="h-3 w-3" />
+                            Editar
                           </button>
                           <button
                             type="button"
-                            aria-label="Cerrar detalle"
-                            onClick={() => setSelectedElementoId(null)}
-                            className="p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200"
+                            onClick={() => {
+                              setMobileQuickPopoverOpen(false);
+                              handleStartRelocate(selectedElemento);
+                            }}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold"
                           >
-                            <X className="h-4 w-4" />
+                            <Move className="h-3 w-3" />
+                            Reubicar
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`Eliminar ${selectedElemento.codigo}`}
+                            onClick={() => {
+                              setMobileQuickPopoverOpen(false);
+                              setConfirmDeleteTarget(selectedElemento);
+                            }}
+                            className="p-1.5 rounded-lg border border-rose-200 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400"
+                          >
+                            <Trash2 className="h-3 w-3" />
                           </button>
                         </div>
                       </div>
-
-                      {/* Selector rápido de estado */}
-                      <div className="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5">
-                        {(
-                          [
-                            "pendiente",
-                            "en_proceso",
-                            "en_sitio",
-                            "observado",
-                            "instalado",
-                          ] as EstadoElemento[]
-                        ).map((est) => {
-                          const estMeta = getEstadoMeta(est);
-                          const isCurrent = selectedElemento.estado === est;
-                          return (
-                            <button
-                              key={est}
-                              type="button"
-                              onClick={() =>
-                                handleUpdateElemento(selectedElemento.id, {
-                                  estado: est,
-                                })
-                              }
-                              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold border whitespace-nowrap transition-colors shrink-0 ${
-                                isCurrent
-                                  ? estMeta.badgeClass
-                                  : "bg-white dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300"
-                              }`}
-                            >
-                              <span
-                                className={`h-1.5 w-1.5 rounded-full ${estMeta.dotClass}`}
-                              />
-                              {estMeta.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-
-                      {/* Observación + Reubicar */}
-                      <div className="flex items-center justify-between gap-2 pt-0.5">
-                        <p className="text-[11px] text-slate-600 dark:text-slate-300 truncate flex-1">
-                          {(() => {
-                            const latest = historial.find(
-                              (h) =>
-                                h.elemento_id === selectedElemento.id &&
-                                (h.motivo_retraso || h.comentario)
-                            );
-                            if (latest?.motivo_retraso) {
-                              return `Obs: ${latest.motivo_retraso}`;
-                            }
-                            if (latest?.comentario) {
-                              return latest.comentario;
-                            }
-                            if (selectedElemento.dias_retraso > 0) {
-                              return `${selectedElemento.dias_retraso} días de retraso`;
-                            }
-                            return "Sin observaciones recientes";
-                          })()}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => handleStartRelocate(selectedElemento)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 text-amber-800 dark:text-amber-200 text-[11px] font-semibold shrink-0"
-                        >
-                          <Move className="h-3 w-3" />
-                          Reubicar
-                        </button>
-                      </div>
                     </div>
                   ) : (
-                    <div className="space-y-2.5">
-                      <p className="text-xs text-slate-500 dark:text-slate-400">
-                        Toca un marcador en el plano para ver y editar su
-                        detalle
-                      </p>
-                      {elementosDelDepartamento.length === 0 ? (
-                        <p className="text-[11px] text-slate-400 dark:text-slate-500">
-                          Sin elementos en este departamento. Usa &ldquo;+ Pin&rdquo;
-                          para ubicar uno.
-                        </p>
-                      ) : (
-                        <div className="flex flex-wrap gap-1.5">
-                          {elementosDelDepartamento.map((el) => {
-                            const meta = getEstadoMeta(el.estado);
-                            return (
-                              <button
-                                key={el.id}
-                                type="button"
-                                onClick={() => setSelectedElementoId(el.id)}
-                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-200"
-                              >
-                                <span
-                                  className={`h-2 w-2 rounded-full ${meta.dotClass}`}
-                                />
-                                {el.codigo}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
+                    <p className="text-xs text-slate-500 dark:text-slate-400 w-full text-center">
+                      Toca un marcador en el plano
+                    </p>
                   )}
                 </div>
               </div>
