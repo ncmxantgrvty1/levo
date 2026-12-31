@@ -38,6 +38,7 @@ interface AppShellProps {
   userEmail?: string | null;
   perfil?: PerfilUsuario | null;
   isDemoMode?: boolean;
+  topContent?: React.ReactNode;
   title?: React.ReactNode;
   subtitle?: React.ReactNode;
   headerAction?: React.ReactNode;
@@ -60,6 +61,7 @@ export function AppShell({
   userEmail,
   perfil,
   isDemoMode = false,
+  topContent,
   title,
   subtitle,
   headerAction,
@@ -464,6 +466,7 @@ export function AppShell({
         </header>
 
         <main className="flex-1 px-4 py-5 md:px-6 lg:px-8 md:py-6 max-w-7xl w-full mx-auto">
+          {topContent && <div className="mb-3">{topContent}</div>}
           {(title || subtitle || headerAction) && (
             <div className="mb-6 flex items-start justify-between gap-4">
               <div className="min-w-0">

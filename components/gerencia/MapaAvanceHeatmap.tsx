@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
+import { createPortal } from "react-dom";
 import {
   AlertTriangle,
-  ExternalLink,
   Layers,
   MapPin,
+  MoreVertical,
   Pencil,
+  Trash2,
   X,
 } from "lucide-react";
 import {
@@ -26,6 +28,7 @@ interface MapaAvanceHeatmapProps {
   elementos: Elemento[];
   getTipologia?: (elemento: Elemento) => string;
   onEditElemento: (elemento: Elemento) => void;
+  onDeleteElemento: (elemento: Elemento) => void;
   onJumpToPlano: (opts: {
     piso: string;
     departamento?: string | null;
@@ -59,11 +62,31 @@ export function MapaAvanceHeatmap({
   elementos,
   getTipologia,
   onEditElemento,
+  onDeleteElemento,
   onJumpToPlano,
 }: MapaAvanceHeatmapProps) {
   const [groupBy, setGroupBy] = useState<GroupByMode>("tipologia");
   const [soloObservaciones, setSoloObservaciones] = useState(false);
   const [selectedCell, setSelectedCell] = useState<CellSelection | null>(null);
+  const [rowMenu, setRowMenu] = useState<{
+    elemento: Elemento;
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!rowMenu) return;
+    const closeMenu = () => setRowMenu(null);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("click", closeMenu);
+    return () => {
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("click", closeMenu);
+    };
+  }, [rowMenu]);
 
   const totalObservados = useMemo(
     () => elementos.filter((el) => el.estado === "observado").length,
@@ -487,35 +510,39 @@ export function MapaAvanceHeatmap({
                               {el.dimensiones || "—"}
                             </td>
                             <td className="py-2.5 px-3 whitespace-nowrap text-right">
-                              <div className="inline-flex items-center gap-1">
-                                <button
-                                  type="button"
-                                  title="Editar elemento"
-                                  aria-label={`Editar ${el.codigo}`}
-                                  onClick={() => onEditElemento(el)}
-                                  className="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-                                >
-                                  <Pencil className="h-3.5 w-3.5" />
-                                </button>
-                                <button
-                                  type="button"
-                                  title="Ver en plano"
-                                  aria-label={`Ver ${el.codigo} en plano`}
-                                  onClick={() => {
-                                    setSelectedCell(null);
-                                    onJumpToPlano({
-                                      piso: el.piso,
-                                      departamento: normalizeDepartamento(
-                                        el.departamento
-                                      ),
-                                      elemento: el,
-                                    });
-                                  }}
-                                  className="p-1.5 rounded-lg border border-sky-200 dark:border-sky-800 bg-sky-50 dark:bg-sky-950/50 text-sky-700 dark:text-sky-300 hover:bg-sky-100 dark:hover:bg-sky-900/50"
-                                >
-                                  <ExternalLink className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
+                              <button
+                                type="button"
+                                aria-label={`Acciones de ${el.codigo}`}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  const rect =
+                                    e.currentTarget.getBoundingClientRect();
+                                  const spaceBelow =
+                                    window.innerHeight - rect.bottom;
+                                  const openUp = spaceBelow < 115;
+                                  setRowMenu((prev) =>
+                                    prev?.elemento.id === el.id
+                                      ? null
+                                      : {
+                                          elemento: el,
+                                          top: openUp
+                                            ? rect.top - 4
+                                            : rect.bottom + 4,
+                                          left: Math.max(
+                                            8,
+                                            Math.min(
+                                              rect.right - 112,
+                                              window.innerWidth - 120
+                                            )
+                                          ),
+                                          openUp,
+                                        }
+                                  );
+                                }}
+                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                              >
+                                <MoreVertical className="h-3.5 w-3.5" />
+                              </button>
                             </td>
                           </tr>
                         );
@@ -528,6 +555,46 @@ export function MapaAvanceHeatmap({
           </div>
         </div>
       )}
+      {rowMenu &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: rowMenu.top,
+              left: rowMenu.left,
+              transform: rowMenu.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="z-[60] w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const target = rowMenu.elemento;
+                setRowMenu(null);
+                onEditElemento(target);
+              }}
+              className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+            >
+              <Pencil className="h-3 w-3" />
+              Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = rowMenu.elemento;
+                setRowMenu(null);
+                onDeleteElemento(target);
+              }}
+              className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+            >
+              <Trash2 className="h-3 w-3" />
+              Eliminar
+            </button>
+          </div>,
+          document.body
+        )}
     </section>
   );
 }

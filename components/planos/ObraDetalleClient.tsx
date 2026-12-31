@@ -71,6 +71,7 @@ import {
 import {
   AREA_PERSONAL_META,
   DEPARTAMENTO_SIN_ASIGNAR,
+  ESTADO_META,
   PROYECTO_ESTADO_META,
   TIPOLOGIAS_SUGERIDAS,
   getEstadoMeta,
@@ -1957,46 +1958,7 @@ export function ObraDetalleClient({
       isDemoMode={isDemoMode}
       userEmail={userEmail}
       perfil={perfil}
-      title={
-        <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
-          <span>{proyectoActivo.nombre}</span>
-          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold tracking-normal">
-            <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
-              {resumenObra.avancePonderadoPct}% avance
-            </span>
-            <span className="text-slate-300 dark:text-slate-600">·</span>
-            <span className="font-medium text-slate-500 dark:text-slate-400 tabular-nums">
-              {elementos.length}{" "}
-              {elementos.length === 1
-                ? "elemento registrado"
-                : "elementos registrados"}
-            </span>
-          </span>
-        </span>
-      }
-      subtitle={
-        <span className="inline-flex flex-wrap items-center gap-2">
-          <span>{proyectoActivo.ubicacion}</span>
-          <span
-            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
-          >
-            {proyectoEstadoMeta.label}
-          </span>
-        </span>
-      }
-      headerAction={
-        <button
-          type="button"
-          onClick={openEditObraModal}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
-        >
-          <Pencil className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
-          Editar
-        </button>
-      }
-    >
-      <div className="space-y-4">
-        {/* Cabecera superior limpia: ← Obras */}
+      topContent={
         <div className="flex flex-wrap items-center gap-2">
           <Link
             href="/obras"
@@ -2018,6 +1980,41 @@ export function ObraDetalleClient({
             </span>
           )}
         </div>
+      }
+      title={proyectoActivo.nombre}
+      subtitle={
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <span>{proyectoActivo.ubicacion}</span>
+          <span
+            className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${proyectoEstadoMeta.badgeClass}`}
+          >
+            {proyectoEstadoMeta.label}
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
+            {resumenObra.avancePonderadoPct}% avance
+          </span>
+          <span className="text-slate-300 dark:text-slate-600">·</span>
+          <span className="font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+            {elementos.length}{" "}
+            {elementos.length === 1
+              ? "elemento registrado"
+              : "elementos registrados"}
+          </span>
+        </span>
+      }
+      headerAction={
+        <button
+          type="button"
+          onClick={openEditObraModal}
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition-colors"
+        >
+          <Pencil className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
+          Editar
+        </button>
+      }
+    >
+      <div className="space-y-4">
 
         {/* Barra de pestañas con subrayado limpio */}
         <nav
@@ -2122,66 +2119,126 @@ export function ObraDetalleClient({
             {/* Fila 1: Detalles a la izquierda (4 cols) y Curva de avance a la derecha (8 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
               <div className="lg:col-span-4 min-w-0">
-                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs h-full flex flex-col">
-                  <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white mb-4">
-                    Detalles
-                  </h2>
+                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs h-full flex flex-col justify-between gap-4">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white mb-3">
+                      Detalles
+                    </h2>
 
-                  <div className="rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 divide-y divide-slate-200/70 dark:divide-slate-700/70 text-xs">
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                        Cliente
-                      </span>
-                      <span className="font-semibold text-slate-900 dark:text-white text-right truncate">
-                        {proyectoActivo.cliente}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                        RUC
-                      </span>
-                      {clienteVinculado ? (
-                        <Link
-                          href="/clientes"
-                          className="font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums text-right"
-                        >
-                          {clienteVinculado.numero_documento}
-                        </Link>
-                      ) : (
-                        <span className="font-medium text-slate-700 dark:text-slate-300 text-right">
-                          —
+                    <div className="space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          Cliente
                         </span>
-                      )}
-                    </div>
+                        <span className="font-semibold text-slate-900 dark:text-white text-right truncate">
+                          {proyectoActivo.cliente}
+                        </span>
+                      </div>
 
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                        Fecha inicio
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
-                        {proyectoActivo.fecha_inicio ?? "—"}
-                      </span>
-                    </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          RUC
+                        </span>
+                        {clienteVinculado ? (
+                          <Link
+                            href="/clientes"
+                            className="font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums text-right"
+                          >
+                            {clienteVinculado.numero_documento}
+                          </Link>
+                        ) : (
+                          <span className="font-medium text-slate-700 dark:text-slate-300 text-right">
+                            —
+                          </span>
+                        )}
+                      </div>
 
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                        Fecha entrega
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
-                        {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
-                      </span>
-                    </div>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          Fecha inicio
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                          {proyectoActivo.fecha_inicio ?? "—"}
+                        </span>
+                      </div>
 
-                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
-                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                        Estructura
-                      </span>
-                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
-                        {planosOrdenados.length} niveles ·{" "}
-                        {responsablesUnicos.length} cuadrillas
-                      </span>
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          Fecha entrega
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                          {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                          Estructura
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                          {planosOrdenados.length} niveles ·{" "}
+                          {responsablesUnicos.length} cuadrillas
+                        </span>
+                      </div>
                     </div>
+                  </div>
+
+                  {/* Desglose de estados apilado */}
+                  <div className="border-t border-slate-200/80 dark:border-slate-800 pt-3.5 space-y-2.5">
+                    {(
+                      [
+                        {
+                          key: "instalado",
+                          count: resumenObra.instalados,
+                        },
+                        {
+                          key: "en_proceso",
+                          count: resumenObra.enProceso,
+                        },
+                        {
+                          key: "en_sitio",
+                          count: resumenObra.enSitio,
+                        },
+                        {
+                          key: "observado",
+                          count: resumenObra.observados,
+                        },
+                        {
+                          key: "pendiente",
+                          count: resumenObra.pendientes,
+                        },
+                      ] as const
+                    ).map(({ key, count }) => {
+                      const meta = ESTADO_META[key];
+                      const pct =
+                        resumenObra.total > 0
+                          ? Math.round((count / resumenObra.total) * 100)
+                          : 0;
+                      return (
+                        <div key={key} className="space-y-1">
+                          <div className="flex items-center justify-between gap-2 text-xs">
+                            <span className="inline-flex items-center gap-1.5 font-medium text-slate-700 dark:text-slate-300">
+                              <span
+                                className={`h-2 w-2 rounded-full shrink-0 ${meta.dotClass}`}
+                              />
+                              {meta.label}
+                            </span>
+                            <span className="tabular-nums text-slate-600 dark:text-slate-400 font-medium">
+                              <strong className="font-semibold text-slate-900 dark:text-white">
+                                {count}
+                              </strong>{" "}
+                              ({pct}%)
+                            </span>
+                          </div>
+                          <div className="h-2 w-full rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                            <div
+                              className={`h-full rounded-full transition-all ${meta.barClass}`}
+                              style={{ width: `${pct}%` }}
+                            />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </section>
               </div>
@@ -3287,6 +3344,9 @@ export function ObraDetalleClient({
               onEditElemento={(el) => {
                 setSelectedElementoId(el.id);
                 setDrawerOpen(true);
+              }}
+              onDeleteElemento={(el) => {
+                setConfirmDeleteTarget(el);
               }}
               onJumpToPlano={({ piso, departamento, elemento }) => {
                 const targetPlano = planosOrdenados.find(
