@@ -38,7 +38,7 @@ interface AppShellProps {
   userEmail?: string | null;
   perfil?: PerfilUsuario | null;
   isDemoMode?: boolean;
-  title?: string;
+  title?: React.ReactNode;
   subtitle?: React.ReactNode;
   headerAction?: React.ReactNode;
   onResetDemo?: () => void;

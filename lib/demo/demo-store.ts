@@ -78,6 +78,7 @@ export interface DemoState {
   incidencias: Incidencia[];
   empresaDemo: EmpresaInfo;
   usuariosDemo: EmpresaUsuarioPerfil[];
+  tipologiasDepartamento?: Record<string, string>;
 }
 
 function getInitialDemoState(): DemoState {
@@ -94,6 +95,7 @@ function getInitialDemoState(): DemoState {
     incidencias: MOCK_INCIDENCIAS.map((inc) => ({ ...inc })),
     empresaDemo: { ...MOCK_EMPRESA_DEMO },
     usuariosDemo: MOCK_USUARIOS_DEMO.map((u) => ({ ...u })),
+    tipologiasDepartamento: {},
   };
 }
 
@@ -196,6 +198,11 @@ export function loadDemoState(): DemoState {
       usuariosDemo: Array.isArray(parsed.usuariosDemo)
         ? parsed.usuariosDemo
         : fallback.usuariosDemo,
+      tipologiasDepartamento:
+        parsed.tipologiasDepartamento &&
+        typeof parsed.tipologiasDepartamento === "object"
+          ? parsed.tipologiasDepartamento
+          : {},
     };
 
     if (needsBackfill) {
@@ -524,6 +531,28 @@ export function deleteDemoPlano(planoId: string): boolean {
   });
 
   return true;
+}
+
+export function setDemoDepartamentoTipologia(
+  proyectoId: string,
+  dep: string,
+  tipologia: string
+): void {
+  const cleanDep = dep.trim().toLowerCase();
+  const cleanTip = tipologia.trim();
+  if (!cleanDep) return;
+  const state = loadDemoState();
+  const nextMap = { ...(state.tipologiasDepartamento ?? {}) };
+  const key = `${proyectoId}::${cleanDep}`;
+  if (cleanTip) {
+    nextMap[key] = cleanTip;
+  } else {
+    delete nextMap[key];
+  }
+  saveDemoState({
+    ...state,
+    tipologiasDepartamento: nextMap,
+  });
 }
 
 export function renameDemoDepartamento(

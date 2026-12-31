@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -36,7 +37,6 @@ import {
 import { AppShell } from "@/components/layout/AppShell";
 import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionChart";
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
-import { EstadoProgressBar } from "@/components/gerencia/EstadoProgressBar";
 import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
 import { MapaAvanceHeatmap } from "@/components/gerencia/MapaAvanceHeatmap";
 import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
@@ -55,6 +55,7 @@ import {
   getDemoObraDetail,
   loadDemoState,
   renameDemoDepartamento,
+  setDemoDepartamentoTipologia,
   updateDemoPlano,
   updateElementoEstado as updateDemoElementoEstado,
   updateElementoUbicacion as updateDemoElementoUbicacion,
@@ -71,8 +72,10 @@ import {
   AREA_PERSONAL_META,
   DEPARTAMENTO_SIN_ASIGNAR,
   PROYECTO_ESTADO_META,
+  TIPOLOGIAS_SUGERIDAS,
   getEstadoMeta,
   getTipoMeta,
+  inferTipologiaDepartamento,
   normalizeDepartamento,
   normalizeTipoElemento,
   sortPlanosPorPiso,
@@ -314,6 +317,7 @@ export function ObraDetalleClient({
   );
   const [nuevoDeptoModalOpen, setNuevoDeptoModalOpen] = useState(false);
   const [nuevoDeptoInput, setNuevoDeptoInput] = useState("");
+  const [nuevoDeptoTipologia, setNuevoDeptoTipologia] = useState("");
   const [nuevoDeptoFile, setNuevoDeptoFile] = useState<File | null>(null);
   const [nuevoDeptoPreviewUrl, setNuevoDeptoPreviewUrl] = useState<
     string | null
@@ -330,7 +334,24 @@ export function ObraDetalleClient({
   const [deletingPlanoLoading, setDeletingPlanoLoading] = useState(false);
   const [editingDep, setEditingDep] = useState<string | null>(null);
   const [editDepNombre, setEditDepNombre] = useState("");
+  const [editDepTipologia, setEditDepTipologia] = useState("");
   const [savingDepEdit, setSavingDepEdit] = useState(false);
+  const [tipologiasMap, setTipologiasMap] = useState<Record<string, string>>(
+    () => {
+      if (!isDemoMode || typeof window === "undefined") return {};
+      const state = loadDemoState();
+      const prefix = `${proyecto.id}::`;
+      const result: Record<string, string> = {};
+      for (const [key, val] of Object.entries(
+        state.tipologiasDepartamento ?? {}
+      )) {
+        if (key.startsWith(prefix) && val.trim()) {
+          result[key.slice(prefix.length)] = val.trim();
+        }
+      }
+      return result;
+    }
+  );
   const [deletingDep, setDeletingDep] = useState<string | null>(null);
   const [deleteDepWithElements, setDeleteDepWithElements] = useState(false);
   const [deletingDepLoading, setDeletingDepLoading] = useState(false);
@@ -345,9 +366,12 @@ export function ObraDetalleClient({
   const [mobileViewerOpen, setMobileViewerOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [quickPopoverOpen, setQuickPopoverOpen] = useState(false);
-  const [openElementoMenuId, setOpenElementoMenuId] = useState<string | null>(
-    null
-  );
+  const [elementoMenu, setElementoMenu] = useState<{
+    elemento: Elemento;
+    top: number;
+    left: number;
+    openUp: boolean;
+  } | null>(null);
   const [expandedMobileLevelId, setExpandedMobileLevelId] = useState<
     string | null
   >(() => planos[0]?.id ?? null);
@@ -585,11 +609,19 @@ export function ObraDetalleClient({
     return calcularResumenAvance(items);
   }
 
+  function getTipologiaForDepartamento(dep: string): string {
+    const clean = dep.trim();
+    const norm = clean.toLowerCase();
+    if (tipologiasMap[norm]) return tipologiasMap[norm];
+    return inferTipologiaDepartamento(clean);
+  }
+
   function resetNuevoDeptoModal() {
     if (nuevoDeptoPreviewUrl && nuevoDeptoPreviewUrl.startsWith("blob:")) {
       URL.revokeObjectURL(nuevoDeptoPreviewUrl);
     }
     setNuevoDeptoInput("");
+    setNuevoDeptoTipologia("");
     setNuevoDeptoFile(null);
     setNuevoDeptoPreviewUrl(null);
     setNuevoDeptoUrlInput("");
@@ -735,6 +767,15 @@ export function ObraDetalleClient({
       }
     }
 
+    const nextTipologia =
+      nuevoDeptoTipologia.trim() || inferTipologiaDepartamento(depClean);
+    setTipologiasMap((prev) => ({
+      ...prev,
+      [depClean.toLowerCase()]: nextTipologia,
+    }));
+    if (isDemoMode) {
+      setDemoDepartamentoTipologia(proyectoActivo.id, depClean, nextTipologia);
+    }
     setCustomDepartamentos((prev) =>
       prev.includes(depClean) ? prev : [...prev, depClean]
     );
@@ -918,6 +959,7 @@ export function ObraDetalleClient({
   function openEditDepModal(dep: string) {
     setEditingDep(dep);
     setEditDepNombre(dep === DEPARTAMENTO_SIN_ASIGNAR ? "" : dep);
+    setEditDepTipologia(getTipologiaForDepartamento(dep));
   }
 
   async function handleSaveEditDep(e: React.FormEvent) {
@@ -971,6 +1013,19 @@ export function ObraDetalleClient({
       const filtered = prev.filter((d) => d !== oldDep && d !== nextDep);
       return [...filtered, nextDep];
     });
+    const nextTipologia =
+      editDepTipologia.trim() || inferTipologiaDepartamento(nextDep);
+    setTipologiasMap((prev) => {
+      const next = { ...prev };
+      if (oldDep.toLowerCase() !== nextDep.toLowerCase()) {
+        delete next[oldDep.toLowerCase()];
+      }
+      next[nextDep.toLowerCase()] = nextTipologia;
+      return next;
+    });
+    if (isDemoMode) {
+      setDemoDepartamentoTipologia(proyectoActivo.id, nextDep, nextTipologia);
+    }
     if (activeDepartamento === oldDep) {
       setDepartamentoFiltro(nextDep);
     }
@@ -1878,13 +1933,47 @@ export function ObraDetalleClient({
     PROYECTO_ESTADO_META[proyectoActivo.estado] ??
     PROYECTO_ESTADO_META.en_ejecucion;
 
+  const resumenObra = useMemo(
+    () => calcularResumenAvance(elementos),
+    [elementos]
+  );
+
+  useEffect(() => {
+    if (!elementoMenu) return;
+    const closeMenu = () => setElementoMenu(null);
+    window.addEventListener("scroll", closeMenu, true);
+    window.addEventListener("resize", closeMenu);
+    window.addEventListener("click", closeMenu);
+    return () => {
+      window.removeEventListener("scroll", closeMenu, true);
+      window.removeEventListener("resize", closeMenu);
+      window.removeEventListener("click", closeMenu);
+    };
+  }, [elementoMenu]);
+
   return (
     <AppShell
       activeProyectoId={proyectoActivo.id}
       isDemoMode={isDemoMode}
       userEmail={userEmail}
       perfil={perfil}
-      title={proyectoActivo.nombre}
+      title={
+        <span className="inline-flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <span>{proyectoActivo.nombre}</span>
+          <span className="inline-flex items-center gap-2 text-xs sm:text-sm font-semibold tracking-normal">
+            <span className="text-emerald-600 dark:text-emerald-400 tabular-nums">
+              {resumenObra.avancePonderadoPct}% avance
+            </span>
+            <span className="text-slate-300 dark:text-slate-600">·</span>
+            <span className="font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+              {elementos.length}{" "}
+              {elementos.length === 1
+                ? "elemento registrado"
+                : "elementos registrados"}
+            </span>
+          </span>
+        </span>
+      }
       subtitle={
         <span className="inline-flex flex-wrap items-center gap-2">
           <span>{proyectoActivo.ubicacion}</span>
@@ -2033,60 +2122,68 @@ export function ObraDetalleClient({
             {/* Fila 1: Detalles a la izquierda (4 cols) y Curva de avance a la derecha (8 cols) */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
               <div className="lg:col-span-4 min-w-0">
-                <EstadoProgressBar
-                  elementos={elementos}
-                  title="Detalles"
-                  layout="vertical"
-                  headerDetails={
-                    <div className="rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700/80 p-3 space-y-2 text-xs">
-                      <div className="flex items-start justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 shrink-0">
-                          Cliente
-                        </span>
-                        <div className="text-right min-w-0">
-                          <span className="font-semibold text-slate-900 dark:text-white block truncate">
-                            {proyectoActivo.cliente}
-                          </span>
-                          {clienteVinculado && (
-                            <Link
-                              href="/clientes"
-                              className="text-[11px] font-medium text-sky-600 dark:text-sky-400 hover:underline"
-                            >
-                              {clienteVinculado.tipo_documento}:{" "}
-                              {clienteVinculado.numero_documento}
-                            </Link>
-                          )}
-                        </div>
-                      </div>
+                <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs h-full flex flex-col">
+                  <h2 className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white mb-4">
+                    Detalles
+                  </h2>
 
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">
-                          <CalendarClock className="h-3 w-3" />
-                          Fechas
-                        </span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
-                          {proyectoActivo.fecha_inicio ?? "—"} →{" "}
-                          {proyectoActivo.fecha_entrega_estimada ??
-                            "Por definir"}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-slate-500 dark:text-slate-400 inline-flex items-center gap-1 shrink-0">
-                          <Users className="h-3 w-3" />
-                          Estructura
-                        </span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200 text-right">
-                          {planosOrdenados.length} niveles ·{" "}
-                          {responsablesUnicos.length} cuadrillas
-                        </span>
-                      </div>
+                  <div className="rounded-xl bg-slate-50/90 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/80 divide-y divide-slate-200/70 dark:divide-slate-700/70 text-xs">
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                        Cliente
+                      </span>
+                      <span className="font-semibold text-slate-900 dark:text-white text-right truncate">
+                        {proyectoActivo.cliente}
+                      </span>
                     </div>
-                  }
-                  onSelectEstado={() => {
-                    setActiveTab("planos");
-                  }}
-                />
+
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                        RUC
+                      </span>
+                      {clienteVinculado ? (
+                        <Link
+                          href="/clientes"
+                          className="font-semibold text-sky-600 dark:text-sky-400 hover:underline tabular-nums text-right"
+                        >
+                          {clienteVinculado.numero_documento}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-slate-700 dark:text-slate-300 text-right">
+                          —
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                        Fecha inicio
+                      </span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                        {proyectoActivo.fecha_inicio ?? "—"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                        Fecha entrega
+                      </span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                        {proyectoActivo.fecha_entrega_estimada ?? "Por definir"}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-2.5">
+                      <span className="text-slate-500 dark:text-slate-400 shrink-0">
+                        Estructura
+                      </span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200 tabular-nums text-right">
+                        {planosOrdenados.length} niveles ·{" "}
+                        {responsablesUnicos.length} cuadrillas
+                      </span>
+                    </div>
+                  </div>
+                </section>
               </div>
               <div className="lg:col-span-8 min-w-0">
                 <AvanceProyeccionChart
@@ -2907,13 +3004,12 @@ export function ObraDetalleClient({
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
                           const isSelected = selectedElementoId === el.id;
-                          const menuOpen = openElementoMenuId === el.id;
 
                           return (
                             <tr
                               key={el.id}
                               onClick={() => {
-                                setOpenElementoMenuId(null);
+                                setElementoMenu(null);
                                 setSelectedElementoId(el.id);
                               }}
                               className={`cursor-pointer transition-colors ${
@@ -2943,51 +3039,40 @@ export function ObraDetalleClient({
                               <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                 {el.dimensiones || "—"}
                               </td>
-                              <td className="py-2.5 px-3 whitespace-nowrap text-right relative">
+                              <td className="py-2.5 px-3 whitespace-nowrap text-right">
                                 <button
                                   type="button"
                                   aria-label={`Acciones de ${el.codigo}`}
                                   onClick={(e) => {
                                     e.stopPropagation();
-                                    setOpenElementoMenuId((prev) =>
-                                      prev === el.id ? null : el.id
+                                    const rect =
+                                      e.currentTarget.getBoundingClientRect();
+                                    const spaceBelow =
+                                      window.innerHeight - rect.bottom;
+                                    const openUp = spaceBelow < 115;
+                                    setElementoMenu((prev) =>
+                                      prev?.elemento.id === el.id
+                                        ? null
+                                        : {
+                                            elemento: el,
+                                            top: openUp
+                                              ? rect.top - 4
+                                              : rect.bottom + 4,
+                                            left: Math.max(
+                                              8,
+                                              Math.min(
+                                                rect.right - 112,
+                                                window.innerWidth - 120
+                                              )
+                                            ),
+                                            openUp,
+                                          }
                                     );
                                   }}
                                   className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
                                 >
                                   <MoreVertical className="h-3.5 w-3.5" />
                                 </button>
-
-                                {menuOpen && (
-                                  <div
-                                    onClick={(e) => e.stopPropagation()}
-                                    className="absolute right-3 top-9 z-20 w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
-                                  >
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenElementoMenuId(null);
-                                        setSelectedElementoId(el.id);
-                                        setDrawerOpen(true);
-                                      }}
-                                      className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
-                                    >
-                                      <Pencil className="h-3 w-3" />
-                                      Editar
-                                    </button>
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setOpenElementoMenuId(null);
-                                        setConfirmDeleteTarget(el);
-                                      }}
-                                      className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
-                                    >
-                                      <Trash2 className="h-3 w-3" />
-                                      Eliminar
-                                    </button>
-                                  </div>
-                                )}
                               </td>
                             </tr>
                           );
@@ -3192,9 +3277,13 @@ export function ObraDetalleClient({
         {/* TAB 3: ELEMENTOS */}
         {activeTab === "elementos" && (
           <div className="space-y-4">
-            <EstadoProgressBar elementos={elementos} />
             <MapaAvanceHeatmap
               elementos={elementos}
+              getTipologia={(el) =>
+                getTipologiaForDepartamento(
+                  normalizeDepartamento(el.departamento)
+                )
+              }
               onEditElemento={(el) => {
                 setSelectedElementoId(el.id);
                 setDrawerOpen(true);
@@ -3428,6 +3517,22 @@ export function ObraDetalleClient({
               />
             </div>
 
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Tipología (para Mapa de avance)
+              </label>
+              <input
+                type="text"
+                list="tipologias-sugeridas"
+                value={nuevoDeptoTipologia}
+                onChange={(e) => setNuevoDeptoTipologia(e.target.value)}
+                placeholder={`Auto: ${inferTipologiaDepartamento(
+                  nuevoDeptoInput || "Dpto. 203"
+                )}`}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Plano del departamento (opcional)
@@ -3541,15 +3646,10 @@ export function ObraDetalleClient({
             className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 space-y-4"
           >
             <div className="flex items-center justify-between">
-              <div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
-                  <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
-                  Nuevo elemento en {activePlano?.piso ?? "plano"}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 font-mono">
-                  Posición: X {pendingCoords.posX}% · Y {pendingCoords.posY}%
-                </p>
-              </div>
+              <h3 className="text-base font-bold text-slate-900 dark:text-white flex items-center gap-1.5">
+                <Plus className="h-4 w-4 text-sky-600 dark:text-sky-400" />
+                Nuevo elemento en {activePlano?.piso ?? "plano"}
+              </h3>
               <button
                 type="button"
                 onClick={() => setPendingCoords(null)}
@@ -4143,6 +4243,22 @@ export function ObraDetalleClient({
               />
             </div>
 
+            <div className="text-xs">
+              <label className="block font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Tipología (para Mapa de avance)
+              </label>
+              <input
+                type="text"
+                list="tipologias-sugeridas"
+                value={editDepTipologia}
+                onChange={(e) => setEditDepTipologia(e.target.value)}
+                placeholder={`Auto: ${inferTipologiaDepartamento(
+                  editDepNombre || "Dpto. 201"
+                )}`}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white"
+              />
+            </div>
+
             <div className="flex items-center gap-2 pt-1">
               <button
                 type="button"
@@ -4251,6 +4367,54 @@ export function ObraDetalleClient({
           setPlanosVersiones((prev) => [ver, ...prev])
         }
       />
+
+      <datalist id="tipologias-sugeridas">
+        {TIPOLOGIAS_SUGERIDAS.map((tip) => (
+          <option key={tip} value={tip} />
+        ))}
+      </datalist>
+
+      {elementoMenu &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{
+              position: "fixed",
+              top: elementoMenu.top,
+              left: elementoMenu.left,
+              transform: elementoMenu.openUp ? "translateY(-100%)" : undefined,
+            }}
+            className="z-50 w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
+          >
+            <button
+              type="button"
+              onClick={() => {
+                const target = elementoMenu.elemento;
+                setElementoMenu(null);
+                setSelectedElementoId(target.id);
+                setDrawerOpen(true);
+              }}
+              className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+            >
+              <Pencil className="h-3 w-3" />
+              Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = elementoMenu.elemento;
+                setElementoMenu(null);
+                setConfirmDeleteTarget(target);
+              }}
+              className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+            >
+              <Trash2 className="h-3 w-3" />
+              Eliminar
+            </button>
+          </div>,
+          document.body
+        )}
     </AppShell>
   );
 }

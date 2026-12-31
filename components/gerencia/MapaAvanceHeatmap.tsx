@@ -3,8 +3,6 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  ChevronDown,
-  ChevronRight,
   ExternalLink,
   Layers,
   MapPin,
@@ -16,15 +14,17 @@ import {
   getEstadoMeta,
   getPisoSortRank,
   getTipoMeta,
+  inferTipologiaDepartamento,
   normalizeDepartamento,
   type Elemento,
 } from "@/lib/types/levo";
 import { calcularResumenAvance } from "@/lib/utils/avance";
 
-type GroupByMode = "departamento" | "tipo";
+type GroupByMode = "tipologia" | "tipo";
 
 interface MapaAvanceHeatmapProps {
   elementos: Elemento[];
+  getTipologia?: (elemento: Elemento) => string;
   onEditElemento: (elemento: Elemento) => void;
   onJumpToPlano: (opts: {
     piso: string;
@@ -55,25 +55,15 @@ function getHeatmapCellStyle(pct: number, obsCount: number): string {
   return "bg-slate-50 dark:bg-slate-800/60 border-slate-200/80 dark:border-slate-700/70 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800";
 }
 
-function getProgressBarColor(pct: number, obsCount: number): string {
-  if (obsCount > 0) return "bg-rose-500";
-  if (pct >= 100) return "bg-emerald-500";
-  if (pct >= 60) return "bg-sky-500";
-  if (pct > 0) return "bg-amber-500";
-  return "bg-slate-300 dark:bg-slate-600";
-}
-
 export function MapaAvanceHeatmap({
   elementos,
+  getTipologia,
   onEditElemento,
   onJumpToPlano,
 }: MapaAvanceHeatmapProps) {
-  const [groupBy, setGroupBy] = useState<GroupByMode>("departamento");
+  const [groupBy, setGroupBy] = useState<GroupByMode>("tipologia");
   const [soloObservaciones, setSoloObservaciones] = useState(false);
   const [selectedCell, setSelectedCell] = useState<CellSelection | null>(null);
-  const [expandedMobilePisos, setExpandedMobilePisos] = useState<
-    Record<string, boolean>
-  >({});
 
   const totalObservados = useMemo(
     () => elementos.filter((el) => el.estado === "observado").length,
@@ -97,9 +87,12 @@ export function MapaAvanceHeatmap({
 
       let colKey: string;
       let colLabel: string;
-      if (groupBy === "departamento") {
-        colKey = normalizeDepartamento(el.departamento);
-        colLabel = colKey;
+      if (groupBy === "tipologia") {
+        const rawTip = getTipologia
+          ? getTipologia(el)
+          : inferTipologiaDepartamento(el.departamento);
+        colLabel = rawTip.trim() || DEPARTAMENTO_SIN_ASIGNAR;
+        colKey = colLabel.toLowerCase();
       } else {
         colKey = (el.tipo?.trim() || "otro").toLowerCase();
         colLabel = getTipoMeta(el.tipo).label;
@@ -112,25 +105,26 @@ export function MapaAvanceHeatmap({
       else cellMap.set(cellKey, [el]);
     }
 
-    // Orden real de niveles: Sótano -> Piso 01 -> Piso 02 -> ... -> Azotea
+    // Orden arquitectónico vertical: Azotea arriba -> Pisos descendentes -> Sótanos abajo
     const sortedPisos = Array.from(pisoMap.keys()).sort((a, b) => {
       const rankA = getPisoSortRank(a);
       const rankB = getPisoSortRank(b);
-      if (rankA !== rankB) return rankA - rankB;
-      return a.localeCompare(b, "es", { numeric: true });
+      if (rankA !== rankB) return rankB - rankA;
+      return b.localeCompare(a, "es", { numeric: true });
     });
 
     const sortedCols = Array.from(colLabelMap.entries())
       .map(([key, label]) => ({ key, label }))
       .sort((a, b) => {
-        if (groupBy === "departamento") {
-          if (a.key === DEPARTAMENTO_SIN_ASIGNAR) return 1;
-          if (b.key === DEPARTAMENTO_SIN_ASIGNAR) return -1;
+        if (groupBy === "tipologia") {
+          const sinKey = DEPARTAMENTO_SIN_ASIGNAR.toLowerCase();
+          if (a.key === sinKey) return 1;
+          if (b.key === sinKey) return -1;
         }
         return a.label.localeCompare(b.label, "es", { numeric: true });
       });
 
-    // Resumen general por nivel (siempre usando todos los elementos del nivel para % real)
+    // Resumen general por nivel (siempre usando todos los elementos del nivel)
     const allByPiso = new Map<string, Elemento[]>();
     for (const el of elementos) {
       const pisoKey = el.piso?.trim() || "Sin nivel";
@@ -162,7 +156,7 @@ export function MapaAvanceHeatmap({
       grid: cellMap,
       levelSummaries: summaries,
     };
-  }, [elementos, groupBy, soloObservaciones]);
+  }, [elementos, groupBy, soloObservaciones, getTipologia]);
 
   const selectedCellItems = useMemo(() => {
     if (!selectedCell) return [];
@@ -178,13 +172,6 @@ export function MapaAvanceHeatmap({
     [selectedCellItems]
   );
 
-  function toggleMobilePiso(piso: string) {
-    setExpandedMobilePisos((prev) => ({
-      ...prev,
-      [piso]: !prev[piso],
-    }));
-  }
-
   return (
     <section className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
       {/* Encabezado y controles compactos */}
@@ -194,8 +181,7 @@ export function MapaAvanceHeatmap({
             Mapa de avance
           </h2>
           <p className="text-xs text-slate-500 dark:text-slate-400">
-            Haz clic en una celda o fila para inspeccionar elementos o ir al
-            plano.
+            Haz clic en una celda para inspeccionar elementos o ir al plano.
           </p>
         </div>
 
@@ -209,16 +195,16 @@ export function MapaAvanceHeatmap({
             <button
               type="button"
               onClick={() => {
-                setGroupBy("departamento");
+                setGroupBy("tipologia");
                 setSelectedCell(null);
               }}
               className={`px-2.5 py-1 rounded-lg text-xs font-semibold transition-colors ${
-                groupBy === "departamento"
+                groupBy === "tipologia"
                   ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-2xs"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
-              Por Departamento
+              Por Tipología / Dpto.
             </button>
             <button
               type="button"
@@ -293,228 +279,111 @@ export function MapaAvanceHeatmap({
           )}
         </div>
       ) : (
-        <>
-          {/* ESCRITORIO (md+): Heatmap compacto sin chips y con primera columna fija */}
-          <div className="hidden md:block overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-            <table className="w-full border-separate border-spacing-1 text-xs">
-              <thead>
-                <tr>
-                  <th className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 text-left text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-700 min-w-[140px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
-                    Nivel
+        /* Misma matriz compacta (Heatmap) en escritorio y smartphone (< md) con columna NIVEL fija */
+        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+          <table className="w-full border-separate border-spacing-1 text-xs">
+            <thead>
+              <tr>
+                <th className="sticky left-0 z-20 bg-slate-50 dark:bg-slate-800 text-left text-[11px] font-semibold text-slate-600 dark:text-slate-300 uppercase tracking-wider px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-700 min-w-[128px] sm:min-w-[140px] shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
+                  Nivel
+                </th>
+                {columns.map((col) => (
+                  <th
+                    key={col.key}
+                    title={col.label}
+                    className="text-center text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-2.5 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700 min-w-[84px] sm:min-w-[96px] max-w-[150px] truncate"
+                  >
+                    {col.label}
                   </th>
-                  {columns.map((col) => (
-                    <th
-                      key={col.key}
-                      title={col.label}
-                      className="text-center text-[11px] font-semibold text-slate-600 dark:text-slate-300 px-2.5 py-2 bg-slate-50 dark:bg-slate-800 rounded-lg border border-slate-200/80 dark:border-slate-700 min-w-[96px] max-w-[150px] truncate"
-                    >
-                      {col.label}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {pisos.map((piso) => {
-                  const lvl = levelSummaries.get(piso) ?? {
-                    pct: 0,
-                    total: 0,
-                    obsCount: 0,
-                  };
-                  return (
-                    <tr key={piso}>
-                      <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800 whitespace-nowrap shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="font-bold text-slate-800 dark:text-slate-100">
-                            {piso}
-                          </span>
-                          <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
-                            {lvl.pct}%
-                          </span>
-                        </div>
-                      </td>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {pisos.map((piso) => {
+                const lvl = levelSummaries.get(piso) ?? {
+                  pct: 0,
+                  total: 0,
+                  obsCount: 0,
+                };
+                return (
+                  <tr key={piso}>
+                    <td className="sticky left-0 z-10 bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200/80 dark:border-slate-800 whitespace-nowrap shadow-[2px_0_6px_-2px_rgba(15,23,42,0.08)]">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-slate-800 dark:text-slate-100">
+                          {piso}
+                        </span>
+                        <span className="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400">
+                          {lvl.pct}%
+                        </span>
+                      </div>
+                    </td>
 
-                      {columns.map((col) => {
-                        const cellItems =
-                          grid.get(`${piso}__${col.key}`) ?? [];
-                        if (cellItems.length === 0) {
-                          return (
-                            <td
-                              key={col.key}
-                              className="rounded-lg border border-dashed border-slate-200/70 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 px-2 py-2 text-center text-[11px] text-slate-400 dark:text-slate-600"
-                            >
-                              —
-                            </td>
-                          );
-                        }
-
-                        const resumenCell = calcularResumenAvance(cellItems);
-                        const obsCount = cellItems.filter(
-                          (e) => e.estado === "observado"
-                        ).length;
-                        const isSelected =
-                          selectedCell?.piso === piso &&
-                          selectedCell?.groupKey === col.key;
-
+                    {columns.map((col) => {
+                      const cellItems = grid.get(`${piso}__${col.key}`) ?? [];
+                      if (cellItems.length === 0) {
                         return (
-                          <td key={col.key} className="p-0">
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setSelectedCell({
-                                  piso,
-                                  groupKey: col.key,
-                                  groupLabel: col.label,
-                                })
-                              }
-                              title={`${piso} · ${col.label}: ${resumenCell.avancePonderadoPct}% (${cellItems.length} elem.${obsCount > 0 ? `, ${obsCount} obs.` : ""})`}
-                              className={`w-full h-full min-h-[42px] px-2.5 py-1.5 rounded-lg border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${getHeatmapCellStyle(
-                                resumenCell.avancePonderadoPct,
-                                obsCount
-                              )} ${
-                                isSelected
-                                  ? "ring-2 ring-sky-500 dark:ring-sky-400"
-                                  : ""
-                              }`}
-                            >
-                              <span className="font-bold tabular-nums text-xs">
-                                {resumenCell.avancePonderadoPct}%
-                              </span>
-                              {obsCount > 0 && (
-                                <span
-                                  className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums leading-none"
-                                  title={`${obsCount} observado(s)`}
-                                >
-                                  {obsCount}
-                                </span>
-                              )}
-                            </button>
+                          <td
+                            key={col.key}
+                            className="rounded-lg border border-dashed border-slate-200/70 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/40 px-2 py-2 text-center text-[11px] text-slate-400 dark:text-slate-600"
+                          >
+                            —
                           </td>
                         );
-                      })}
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                      }
 
-          {/* SMARTPHONE (< md): Acordeón compacto por Nivel */}
-          <div className="md:hidden space-y-2">
-            {pisos.map((piso) => {
-              const lvl = levelSummaries.get(piso) ?? {
-                pct: 0,
-                total: 0,
-                obsCount: 0,
-              };
-              const isExpanded = Boolean(expandedMobilePisos[piso]);
+                      const resumenCell = calcularResumenAvance(cellItems);
+                      const obsCount = cellItems.filter(
+                        (e) => e.estado === "observado"
+                      ).length;
+                      const isSelected =
+                        selectedCell?.piso === piso &&
+                        selectedCell?.groupKey === col.key;
 
-              const rowGroups = columns
-                .map((col) => {
-                  const items = grid.get(`${piso}__${col.key}`) ?? [];
-                  if (items.length === 0) return null;
-                  const resumen = calcularResumenAvance(items);
-                  const obsCount = items.filter(
-                    (e) => e.estado === "observado"
-                  ).length;
-                  return {
-                    key: col.key,
-                    label: col.label,
-                    items,
-                    pct: resumen.avancePonderadoPct,
-                    obsCount,
-                  };
-                })
-                .filter((g): g is NonNullable<typeof g> => g !== null);
-
-              return (
-                <div
-                  key={piso}
-                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 overflow-hidden"
-                >
-                  <button
-                    type="button"
-                    onClick={() => toggleMobilePiso(piso)}
-                    className="w-full px-3 py-2.5 bg-slate-50/80 dark:bg-slate-800/50 flex items-center justify-between gap-2 text-left"
-                  >
-                    <div className="flex items-center gap-2 min-w-0">
-                      {isExpanded ? (
-                        <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
-                      ) : (
-                        <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
-                      )}
-                      <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {piso}
-                      </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
-                        ({lvl.total})
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-2 shrink-0">
-                      {lvl.obsCount > 0 && (
-                        <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 border border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-[10px] font-bold tabular-nums">
-                          <span className="h-1.5 w-1.5 rounded-full bg-rose-500" />
-                          {lvl.obsCount} obs.
-                        </span>
-                      )}
-                      <span className="text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200">
-                        {lvl.pct}%
-                      </span>
-                    </div>
-                  </button>
-
-                  {isExpanded && (
-                    <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-slate-200/70 dark:border-slate-800">
-                      {rowGroups.map((grp) => (
-                        <button
-                          key={grp.key}
-                          type="button"
-                          onClick={() =>
-                            setSelectedCell({
-                              piso,
-                              groupKey: grp.key,
-                              groupLabel: grp.label,
-                            })
-                          }
-                          className="w-full px-3 py-2 flex items-center justify-between gap-2.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 text-left transition-colors"
-                        >
-                          <span className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate min-w-0 flex-1">
-                            {grp.label}
-                          </span>
-
-                          <div className="flex items-center gap-2 shrink-0">
-                            {grp.obsCount > 0 && (
-                              <span className="px-1.5 py-0.5 rounded-full bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 text-[10px] font-bold tabular-nums">
-                                {grp.obsCount} obs.
+                      return (
+                        <td key={col.key} className="p-0">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSelectedCell({
+                                piso,
+                                groupKey: col.key,
+                                groupLabel: col.label,
+                              })
+                            }
+                            title={`${piso} · ${col.label}: ${resumenCell.avancePonderadoPct}% (${cellItems.length} elem.${obsCount > 0 ? `, ${obsCount} obs.` : ""})`}
+                            className={`w-full h-full min-h-[40px] sm:min-h-[42px] px-2 py-1.5 rounded-lg border flex items-center justify-center gap-1.5 transition-all cursor-pointer ${getHeatmapCellStyle(
+                              resumenCell.avancePonderadoPct,
+                              obsCount
+                            )} ${
+                              isSelected
+                                ? "ring-2 ring-sky-500 dark:ring-sky-400"
+                                : ""
+                            }`}
+                          >
+                            <span className="font-bold tabular-nums text-xs">
+                              {resumenCell.avancePonderadoPct}%
+                            </span>
+                            {obsCount > 0 && (
+                              <span
+                                className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[10px] font-bold tabular-nums leading-none"
+                                title={`${obsCount} observado(s)`}
+                              >
+                                {obsCount}
                               </span>
                             )}
-                            <div className="w-14 h-1.5 rounded-full bg-slate-200 dark:bg-slate-700 overflow-hidden">
-                              <div
-                                className={`h-full rounded-full ${getProgressBarColor(
-                                  grp.pct,
-                                  grp.obsCount
-                                )}`}
-                                style={{
-                                  width: `${Math.max(0, Math.min(100, grp.pct))}%`,
-                                }}
-                              />
-                            </div>
-                            <span className="text-xs font-bold tabular-nums text-slate-700 dark:text-slate-200 w-9 text-right">
-                              {grp.pct}%
-                            </span>
-                          </div>
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </>
+                          </button>
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
 
-      {/* Drawer / Panel de detalle al hacer clic en una celda o fila */}
+      {/* Drawer / Panel de detalle al hacer clic en una celda */}
       {selectedCell && (
         <div
           className="fixed inset-0 z-50 flex justify-end bg-slate-950/50"
@@ -545,14 +414,9 @@ export function MapaAvanceHeatmap({
                   type="button"
                   onClick={() => {
                     const targetPiso = selectedCell.piso;
-                    const targetDep =
-                      groupBy === "departamento"
-                        ? selectedCell.groupKey
-                        : selectedCellItems[0]
-                        ? normalizeDepartamento(
-                            selectedCellItems[0].departamento
-                          )
-                        : undefined;
+                    const targetDep = selectedCellItems[0]
+                      ? normalizeDepartamento(selectedCellItems[0].departamento)
+                      : undefined;
                     setSelectedCell(null);
                     onJumpToPlano({
                       piso: targetPiso,

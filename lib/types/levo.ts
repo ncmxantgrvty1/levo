@@ -433,6 +433,34 @@ export function normalizeTipoElemento(raw?: string | null): TipoElemento {
   return "ventana";
 }
 
+export function inferTipologiaDepartamento(
+  departamento?: string | null
+): string {
+  const clean = departamento?.trim();
+  if (!clean || clean.toLowerCase() === "sin asignar") {
+    return DEPARTAMENTO_SIN_ASIGNAR;
+  }
+  const match = clean.match(
+    /(?:^|\b)(?:dpto\.?|depto\.?|departamento)?\s*(\d{2,4})(?:\b|$)/i
+  );
+  if (match && match[1]) {
+    const digits = match[1];
+    const suffix = digits.length >= 2 ? digits.slice(-2) : digits.padStart(2, "0");
+    return `X${suffix}`;
+  }
+  return clean;
+}
+
+export const TIPOLOGIAS_SUGERIDAS = [
+  "X01",
+  "X02",
+  "X03",
+  "X04",
+  "Áreas Comunes",
+  "Fachada",
+  "Lobby",
+] as const;
+
 export function getPisoSortRank(piso: string): number {
   const normalized = piso.trim().toLowerCase();
   const numMatch = normalized.match(/-?\d+/);
