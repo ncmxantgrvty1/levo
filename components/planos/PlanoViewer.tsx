@@ -605,7 +605,7 @@ export function PlanoViewer({
                       isRelocating
                         ? "scale-120 ring-4 ring-amber-400 cursor-grab active:cursor-grabbing z-30 touch-none"
                         : isSelected
-                        ? "scale-110 ring-3 ring-slate-900/25 dark:ring-white/40 z-20"
+                        ? "scale-110 ring-4 ring-sky-500/70 dark:ring-sky-400/70 shadow-lg z-20"
                         : "hover:scale-105 active:scale-95 z-10"
                     }`}
                   >

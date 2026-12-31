@@ -1,62 +1,70 @@
 "use client";
 
-import React, { useState } from "react";
-import { Building2, FileUp, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import { Building, Building2, Layers, Loader2, Plus, Trash2, X } from "lucide-react";
 import {
+  addDemoDepartamentoToNivel,
   createPlano as createDemoPlano,
   createProyecto as createDemoProyecto,
-  fileToDemoUrl,
+  setDemoDepartamentoTipologia,
+  setDemoFechaEntregaDefault,
 } from "@/lib/demo/demo-store";
 import { tryCreateBrowserClient } from "@/lib/supabase/client";
+import { createPlaceholderPlanoUrl } from "@/lib/supabase/storage";
 import {
-  createPlaceholderPlanoUrl,
-  readImageDimensions,
-  uploadPlanoArchivo,
-} from "@/lib/supabase/storage";
-import type {
-  Cliente,
-  EstadoProyecto,
-  Proyecto,
-  TipoArchivoPlano,
+  TIPOLOGIAS_SUGERIDAS,
+  inferTipologiaDepartamento,
+  type Cliente,
+  type EstadoProyecto,
+  type Proyecto,
 } from "@/lib/types/levo";
 
 interface NuevaObraModalProps {
   isOpen: boolean;
   isDemoMode: boolean;
   clientes?: Cliente[];
+  existingCount?: number;
   onClose: () => void;
   onCreated: (proyecto: Proyecto) => void;
 }
 
+interface DeptoDraft {
+  id: string;
+  nombre: string;
+  tipologia: string;
+}
+
 interface NivelInicialDraft {
   id: string;
-  orden: string;
   piso: string;
-  nombre: string;
-  zona: string;
-  archivo: File | null;
+  departamentos: DeptoDraft[];
 }
 
 const ESTADO_PROYECTO_OPCIONES: Array<{
   value: EstadoProyecto;
   label: string;
 }> = [
-  { value: "planificacion", label: "Planificación (planificacion)" },
-  { value: "en_ejecucion", label: "En ejecución (en_ejecucion)" },
-  { value: "pausado", label: "Pausada (pausado)" },
-  { value: "completado", label: "Finalizada (completado)" },
+  { value: "planificacion", label: "Planificación" },
+  { value: "en_ejecucion", label: "En ejecución" },
+  { value: "pausado", label: "Pausada" },
+  { value: "completado", label: "Finalizada" },
 ];
+
+function createEmptyDepto(index: number, seed: number): DeptoDraft {
+  return {
+    id: `dep-${seed}-${index}`,
+    nombre: "",
+    tipologia: "",
+  };
+}
 
 function createEmptyNivel(index: number): NivelInicialDraft {
   const num = index + 1;
   const padded = String(num).padStart(2, "0");
   return {
     id: `nivel-${Date.now()}-${index}`,
-    orden: String(num),
     piso: `Piso ${padded}`,
-    nombre: `Planta Piso ${padded} - Carpintería`,
-    zona: "General",
-    archivo: null,
+    departamentos: [],
   };
 }
 
@@ -64,20 +72,28 @@ export function NuevaObraModal({
   isOpen,
   isDemoMode,
   clientes = [],
+  existingCount = 0,
   onClose,
   onCreated,
 }: NuevaObraModalProps) {
-  const [codigo, setCodigo] = useState("");
+  const year = new Date().getFullYear();
+  const autoCodigo = useMemo(() => {
+    const seq = String(existingCount + 1).padStart(2, "0");
+    return `OBR-${year}-${seq}`;
+  }, [existingCount, year]);
+
   const [nombre, setNombre] = useState("");
   const [ubicacion, setUbicacion] = useState("");
-  const [cliente, setCliente] = useState("");
   const [clienteId, setClienteId] = useState<string>("");
-  const clientesCatalog = clientes;
+  const [clienteCustom, setClienteCustom] = useState("");
+  const [useCustomCliente, setUseCustomCliente] = useState(
+    clientes.length === 0
+  );
   const [estado, setEstado] = useState<EstadoProyecto>("en_ejecucion");
   const [fechaInicio, setFechaInicio] = useState("");
   const [fechaEntrega, setFechaEntrega] = useState("");
+  const [aplicarFechaATodos, setAplicarFechaATodos] = useState(false);
 
-  // Sección multi-nivel opcional
   const [niveles, setNiveles] = useState<NivelInicialDraft[]>([
     createEmptyNivel(0),
   ]);
@@ -87,15 +103,21 @@ export function NuevaObraModal({
 
   if (!isOpen) return null;
 
+  const selectedCrmCliente = clientes.find((c) => c.id === clienteId) ?? null;
+  const resolvedClienteNombre = useCustomCliente
+    ? clienteCustom.trim()
+    : selectedCrmCliente?.razon_social ?? "";
+
   function resetForm() {
-    setCodigo("");
     setNombre("");
     setUbicacion("");
-    setCliente("");
     setClienteId("");
+    setClienteCustom("");
+    setUseCustomCliente(clientes.length === 0);
     setEstado("en_ejecucion");
     setFechaInicio("");
     setFechaEntrega("");
+    setAplicarFechaATodos(false);
     setNiveles([createEmptyNivel(0)]);
     setError(null);
   }
@@ -114,12 +136,57 @@ export function NuevaObraModal({
     setNiveles((prev) => prev.filter((n) => n.id !== id));
   }
 
-  function handleUpdateNivel(
-    id: string,
-    patch: Partial<NivelInicialDraft>
-  ) {
+  function handleUpdateNivel(id: string, patch: Partial<NivelInicialDraft>) {
     setNiveles((prev) =>
       prev.map((n) => (n.id === id ? { ...n, ...patch } : n))
+    );
+  }
+
+  function handleAddDeptoToNivel(nivelId: string) {
+    setNiveles((prev) =>
+      prev.map((n) =>
+        n.id === nivelId
+          ? {
+              ...n,
+              departamentos: [
+                ...n.departamentos,
+                createEmptyDepto(n.departamentos.length, Date.now()),
+              ],
+            }
+          : n
+      )
+    );
+  }
+
+  function handleUpdateDeptoInNivel(
+    nivelId: string,
+    depId: string,
+    patch: Partial<DeptoDraft>
+  ) {
+    setNiveles((prev) =>
+      prev.map((n) =>
+        n.id === nivelId
+          ? {
+              ...n,
+              departamentos: n.departamentos.map((d) =>
+                d.id === depId ? { ...d, ...patch } : d
+              ),
+            }
+          : n
+      )
+    );
+  }
+
+  function handleRemoveDeptoFromNivel(nivelId: string, depId: string) {
+    setNiveles((prev) =>
+      prev.map((n) =>
+        n.id === nivelId
+          ? {
+              ...n,
+              departamentos: n.departamentos.filter((d) => d.id !== depId),
+            }
+          : n
+      )
     );
   }
 
@@ -127,52 +194,52 @@ export function NuevaObraModal({
     e.preventDefault();
     setError(null);
 
+    if (!resolvedClienteNombre) {
+      setError("Selecciona o ingresa el cliente de la obra.");
+      return;
+    }
+
     if (isDemoMode) {
       setSubmitting(true);
       try {
         const nuevoProyecto = createDemoProyecto({
-          codigo,
+          codigo: autoCodigo,
           nombre,
           ubicacion,
-          cliente,
-          cliente_id: clienteId || null,
+          cliente: resolvedClienteNombre,
+          cliente_id: useCustomCliente ? null : clienteId || null,
           estado,
           fecha_inicio: fechaInicio || null,
           fecha_entrega_estimada: fechaEntrega || null,
         });
 
+        if (aplicarFechaATodos && fechaEntrega) {
+          setDemoFechaEntregaDefault(nuevoProyecto.id, fechaEntrega);
+        }
+
         const nivelesValidos = niveles.filter((n) => n.piso.trim() !== "");
         for (const nivel of nivelesValidos) {
           const pisoClean = nivel.piso.trim();
-          const nombreClean = nivel.nombre.trim() || `Planta ${pisoClean}`;
-          const zonaClean = nivel.zona.trim() || "General";
+          const nombreClean = `Planta ${pisoClean}`;
 
-          if (nivel.archivo) {
-            const [{ archivoUrl, archivoTipo }, dims] = await Promise.all([
-              fileToDemoUrl(nivel.archivo),
-              readImageDimensions(nivel.archivo),
-            ]);
-            createDemoPlano({
-              proyecto_id: nuevoProyecto.id,
-              nombre: nombreClean,
-              piso: pisoClean,
-              zona: zonaClean,
-              archivo_url: archivoUrl,
-              archivo_tipo: archivoTipo,
-              ancho_px: dims.width,
-              alto_px: dims.height,
-            });
-          } else {
-            createDemoPlano({
-              proyecto_id: nuevoProyecto.id,
-              nombre: nombreClean,
-              piso: pisoClean,
-              zona: zonaClean,
-              archivo_url: createPlaceholderPlanoUrl(pisoClean, nombreClean),
-              archivo_tipo: "imagen",
-              ancho_px: 1200,
-              alto_px: 760,
-            });
+          createDemoPlano({
+            proyecto_id: nuevoProyecto.id,
+            nombre: nombreClean,
+            piso: pisoClean,
+            zona: "General",
+            archivo_url: createPlaceholderPlanoUrl(pisoClean, nombreClean),
+            archivo_tipo: "imagen",
+            ancho_px: 1200,
+            alto_px: 760,
+          });
+
+          for (const dep of nivel.departamentos) {
+            const depClean = dep.nombre.trim();
+            if (!depClean) continue;
+            addDemoDepartamentoToNivel(nuevoProyecto.id, pisoClean, depClean);
+            const tipClean =
+              dep.tipologia.trim() || inferTipologiaDepartamento(depClean);
+            setDemoDepartamentoTipologia(nuevoProyecto.id, depClean, tipClean);
           }
         }
 
@@ -207,11 +274,11 @@ export function NuevaObraModal({
       const { data: proyectoCreado, error: insertError } = await supabase
         .from("proyectos")
         .insert({
-          codigo: codigo.trim().toUpperCase(),
+          codigo: autoCodigo,
           nombre: nombre.trim(),
           ubicacion: ubicacion.trim(),
-          cliente: cliente.trim(),
-          cliente_id: clienteId || null,
+          cliente: resolvedClienteNombre,
+          cliente_id: useCustomCliente ? null : clienteId || null,
           estado,
           fecha_inicio: fechaInicio || null,
           fecha_entrega_estimada: fechaEntrega || null,
@@ -232,55 +299,22 @@ export function NuevaObraModal({
 
       const nivelesValidos = niveles.filter((n) => n.piso.trim() !== "");
       if (nivelesValidos.length > 0) {
-        const planosPayload: Array<{
-          id: string;
-          proyecto_id: string;
-          nombre: string;
-          piso: string;
-          zona: string;
-          archivo_url: string;
-          archivo_tipo: TipoArchivoPlano;
-          ancho_px: number | null;
-          alto_px: number | null;
-        }> = [];
-
-        for (const nivel of nivelesValidos) {
+        const planosPayload = nivelesValidos.map((nivel) => {
           const planoId = crypto.randomUUID();
           const pisoClean = nivel.piso.trim();
-          const nombreClean = nivel.nombre.trim() || `Planta ${pisoClean}`;
-          const zonaClean = nivel.zona.trim() || "General";
-
-          if (nivel.archivo) {
-            const uploaded = await uploadPlanoArchivo(supabase, {
-              proyectoId: nuevoProyecto.id,
-              planoId,
-              file: nivel.archivo,
-            });
-            planosPayload.push({
-              id: planoId,
-              proyecto_id: nuevoProyecto.id,
-              nombre: nombreClean,
-              piso: pisoClean,
-              zona: zonaClean,
-              archivo_url: uploaded.publicUrl,
-              archivo_tipo: uploaded.archivoTipo,
-              ancho_px: uploaded.anchoPx,
-              alto_px: uploaded.altoPx,
-            });
-          } else {
-            planosPayload.push({
-              id: planoId,
-              proyecto_id: nuevoProyecto.id,
-              nombre: nombreClean,
-              piso: pisoClean,
-              zona: zonaClean,
-              archivo_url: createPlaceholderPlanoUrl(pisoClean, nombreClean),
-              archivo_tipo: "imagen",
-              ancho_px: 1200,
-              alto_px: 760,
-            });
-          }
-        }
+          const nombreClean = `Planta ${pisoClean}`;
+          return {
+            id: planoId,
+            proyecto_id: nuevoProyecto.id,
+            nombre: nombreClean,
+            piso: pisoClean,
+            zona: "General",
+            archivo_url: createPlaceholderPlanoUrl(pisoClean, nombreClean),
+            archivo_tipo: "imagen" as const,
+            ancho_px: 1200,
+            alto_px: 760,
+          };
+        });
 
         const { error: planoError } = await supabase
           .from("planos")
@@ -327,7 +361,7 @@ export function NuevaObraModal({
                 Nueva obra
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Registra un proyecto en Supabase y define sus niveles o pisos iniciales.
+                Registra el proyecto y define sus niveles y departamentos iniciales.
               </p>
             </div>
           </div>
@@ -349,15 +383,14 @@ export function NuevaObraModal({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Código *
+                Código (asignado automáticamente)
               </label>
               <input
                 type="text"
-                required
-                value={codigo}
-                onChange={(e) => setCodigo(e.target.value)}
-                placeholder="OBR-2026-04"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                readOnly
+                disabled
+                value={autoCodigo}
+                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-800/70 text-sm font-semibold text-slate-500 dark:text-slate-400 cursor-not-allowed tabular-nums"
               />
             </div>
 
@@ -408,41 +441,55 @@ export function NuevaObraModal({
 
             <div>
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Cliente registrado (CRM)
+                Cliente (CRM) *
               </label>
-              <select
-                value={clienteId}
-                onChange={(e) => {
-                  const id = e.target.value;
-                  setClienteId(id);
-                  const found = clientesCatalog.find((c) => c.id === id);
-                  if (found) {
-                    setCliente(found.razon_social);
-                  }
-                }}
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              >
-                <option value="">Seleccionar de CRM o escribir abajo...</option>
-                {clientesCatalog.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.razon_social} ({c.tipo_documento}: {c.numero_documento})
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                Nombre de cliente (visible en obra) *
-              </label>
-              <input
-                type="text"
-                required
-                value={cliente}
-                onChange={(e) => setCliente(e.target.value)}
-                placeholder="Constructora Horizonte SAC"
-                className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-              />
+              {clientes.length > 0 && !useCustomCliente ? (
+                <select
+                  required
+                  value={clienteId}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    if (val === "__custom__") {
+                      setUseCustomCliente(true);
+                      setClienteId("");
+                    } else {
+                      setClienteId(val);
+                    }
+                  }}
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                >
+                  <option value="">Seleccionar cliente...</option>
+                  {clientes.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.razon_social} ({c.tipo_documento}: {c.numero_documento})
+                    </option>
+                  ))}
+                  <option value="__custom__">+ Escribir cliente nuevo...</option>
+                </select>
+              ) : (
+                <div className="flex gap-1.5">
+                  <input
+                    type="text"
+                    required
+                    value={clienteCustom}
+                    onChange={(e) => setClienteCustom(e.target.value)}
+                    placeholder="Constructora Horizonte SAC"
+                    className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                  />
+                  {clientes.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseCustomCliente(false);
+                        setClienteCustom("");
+                      }}
+                      className="px-2.5 h-10 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 shrink-0"
+                    >
+                      CRM
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
 
             <div>
@@ -457,8 +504,8 @@ export function NuevaObraModal({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Fecha de entrega estimada (opcional)
               </label>
               <input
@@ -467,10 +514,21 @@ export function NuevaObraModal({
                 onChange={(e) => setFechaEntrega(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
+              {fechaEntrega && (
+                <label className="flex items-center gap-2 text-[11px] text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={aplicarFechaATodos}
+                    onChange={(e) => setAplicarFechaATodos(e.target.checked)}
+                    className="rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>Aplicar a todos los elementos de esta obra</span>
+                </label>
+              )}
             </div>
           </div>
 
-          {/* Sección multi-nivel */}
+          {/* Sección multi-nivel simplificada */}
           <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-800/50 p-3.5 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
@@ -498,7 +556,7 @@ export function NuevaObraModal({
                 {niveles.map((nivel, idx) => (
                   <div
                     key={nivel.id}
-                    className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2"
+                    className="p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -514,95 +572,97 @@ export function NuevaObraModal({
                       </button>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-                      <div className="sm:col-span-3">
-                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
-                          Piso *
-                        </label>
-                        <input
-                          type="text"
-                          required
-                          value={nivel.piso}
-                          onChange={(e) =>
-                            handleUpdateNivel(nivel.id, { piso: e.target.value })
-                          }
-                          placeholder="Piso 01 / Azotea"
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                        />
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
+                        Nombre del nivel *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        value={nivel.piso}
+                        onChange={(e) =>
+                          handleUpdateNivel(nivel.id, { piso: e.target.value })
+                        }
+                        placeholder="Ej. Piso 01, Azotea, Sótano 01"
+                        className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                      />
+                    </div>
+
+                    {/* Departamentos / ambientes iniciales del nivel */}
+                    <div className="space-y-2 pt-1 border-t border-slate-100 dark:border-slate-800">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[11px] font-semibold text-slate-600 dark:text-slate-300 inline-flex items-center gap-1">
+                          <Building className="h-3 w-3 text-sky-600 dark:text-sky-400" />
+                          Departamentos / ambientes ({nivel.departamentos.length})
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => handleAddDeptoToNivel(nivel.id)}
+                          className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-dashed border-sky-400 dark:border-sky-600 text-sky-700 dark:text-sky-300 hover:bg-sky-50 dark:hover:bg-sky-950/40 text-[11px] font-semibold"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Departamento
+                        </button>
                       </div>
 
-                      <div className="sm:col-span-6">
-                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
-                          Nombre del plano
-                        </label>
-                        <input
-                          type="text"
-                          value={nivel.nombre}
-                          onChange={(e) =>
-                            handleUpdateNivel(nivel.id, {
-                              nombre: e.target.value,
-                            })
-                          }
-                          placeholder="Planta Piso 01 - Carpintería"
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-3">
-                        <label className="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-0.5">
-                          Zona
-                        </label>
-                        <input
-                          type="text"
-                          value={nivel.zona}
-                          onChange={(e) =>
-                            handleUpdateNivel(nivel.id, { zona: e.target.value })
-                          }
-                          placeholder="General"
-                          className="w-full h-9 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
-                        />
-                      </div>
-
-                      <div className="sm:col-span-12">
-                        <label className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 cursor-pointer">
-                          <span className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-200 truncate">
-                            <FileUp className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400 shrink-0" />
-                            {nivel.archivo
-                              ? `${nivel.archivo.name} (${Math.round(
-                                  nivel.archivo.size / 1024
-                                )} KB)`
-                              : "Archivo PDF o imagen (opcional)..."}
-                          </span>
-                          {nivel.archivo && (
-                            <button
-                              type="button"
-                              onClick={(ev) => {
-                                ev.preventDefault();
-                                handleUpdateNivel(nivel.id, { archivo: null });
-                              }}
-                              className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 hover:underline shrink-0"
+                      {nivel.departamentos.length > 0 && (
+                        <div className="space-y-1.5">
+                          {nivel.departamentos.map((dep) => (
+                            <div
+                              key={dep.id}
+                              className="grid grid-cols-12 gap-1.5 items-center"
                             >
-                              Quitar archivo
-                            </button>
-                          )}
-                          <input
-                            type="file"
-                            accept=".pdf,image/*"
-                            onChange={(ev) =>
-                              handleUpdateNivel(nivel.id, {
-                                archivo: ev.target.files?.[0] ?? null,
-                              })
-                            }
-                            className="hidden"
-                          />
-                        </label>
-                      </div>
+                              <input
+                                type="text"
+                                value={dep.nombre}
+                                onChange={(e) =>
+                                  handleUpdateDeptoInNivel(nivel.id, dep.id, {
+                                    nombre: e.target.value,
+                                  })
+                                }
+                                placeholder="Nombre (ej. Dpto. 101)"
+                                className="col-span-6 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                              />
+                              <input
+                                type="text"
+                                list="nueva-obra-tipologias"
+                                value={dep.tipologia}
+                                onChange={(e) =>
+                                  handleUpdateDeptoInNivel(nivel.id, dep.id, {
+                                    tipologia: e.target.value,
+                                  })
+                                }
+                                placeholder={`Tipología (${inferTipologiaDepartamento(
+                                  dep.nombre || "Dpto. 101"
+                                )})`}
+                                className="col-span-5 h-8 px-2.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+                              />
+                              <button
+                                type="button"
+                                aria-label="Quitar departamento"
+                                onClick={() =>
+                                  handleRemoveDeptoFromNivel(nivel.id, dep.id)
+                                }
+                                className="col-span-1 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400"
+                              >
+                                <X className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </div>
                   </div>
                 ))}
               </div>
             )}
           </div>
+
+          <datalist id="nueva-obra-tipologias">
+            {TIPOLOGIAS_SUGERIDAS.map((tip) => (
+              <option key={tip} value={tip} />
+            ))}
+          </datalist>
 
           {error && (
             <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/60 border border-rose-200 dark:border-rose-800 text-rose-800 dark:text-rose-200 text-xs">

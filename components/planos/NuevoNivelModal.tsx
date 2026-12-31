@@ -13,7 +13,10 @@ interface NuevoNivelModalProps {
   isDemoMode: boolean;
   existingCount: number;
   onClose: () => void;
-  onCreated: (nuevoPlano: Plano) => void;
+  onCreated: (
+    nuevoPlano: Plano,
+    options?: { fechaEntrega: string | null; aplicarATodos: boolean }
+  ) => void;
 }
 
 export function NuevoNivelModal({
@@ -27,6 +30,8 @@ export function NuevoNivelModal({
   const defaultNum = String(existingCount + 1).padStart(2, "0");
   const [piso, setPiso] = useState(`Piso ${defaultNum}`);
   const [orden, setOrden] = useState(String(existingCount + 1));
+  const [fechaEntrega, setFechaEntrega] = useState("");
+  const [aplicarATodos, setAplicarATodos] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -64,7 +69,10 @@ export function NuevoNivelModal({
           ancho_px: anchoPx,
           alto_px: altoPx,
         });
-        onCreated(localPlano);
+        onCreated(localPlano, {
+          fechaEntrega: fechaEntrega || null,
+          aplicarATodos,
+        });
         onClose();
         return;
       }
@@ -101,7 +109,10 @@ export function NuevoNivelModal({
         return;
       }
 
-      onCreated(data as Plano);
+      onCreated(data as Plano, {
+        fechaEntrega: fechaEntrega || null,
+        aplicarATodos,
+      });
       onClose();
     } catch (err) {
       setError(
@@ -174,6 +185,31 @@ export function NuevoNivelModal({
                 className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
               />
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+              Fecha de entrega (opcional)
+            </label>
+            <input
+              type="date"
+              value={fechaEntrega}
+              onChange={(e) => setFechaEntrega(e.target.value)}
+              className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+            />
+            {fechaEntrega && (
+              <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+                <input
+                  type="checkbox"
+                  checked={aplicarATodos}
+                  onChange={(e) => setAplicarATodos(e.target.checked)}
+                  className="rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500"
+                />
+                <span>
+                  Aplicar a todos los departamentos y elementos de este nivel
+                </span>
+              </label>
+            )}
           </div>
 
           {error && (

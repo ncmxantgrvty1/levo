@@ -6,6 +6,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
+  AppWindow,
   ArrowLeft,
   Building,
   Building2,
@@ -16,13 +17,17 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
+  Columns2,
+  DoorOpen,
   FileText,
+  Grid2x2,
   History,
   ImageUp,
   Layers,
   LayoutGrid,
   Loader2,
   MapPin,
+  MessageSquarePlus,
   MoreVertical,
   Move,
   Pencil,
@@ -40,12 +45,17 @@ import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
 import { MapaAvanceHeatmap } from "@/components/gerencia/MapaAvanceHeatmap";
 import { TablaRetrasos } from "@/components/gerencia/TablaRetrasos";
-import { ElementoDrawer } from "@/components/planos/ElementoDrawer";
+import {
+  ElementoDrawer,
+  type ElementoActionMode,
+} from "@/components/planos/ElementoDrawer";
 import { GeminiPlanoImporter } from "@/components/planos/GeminiPlanoImporter";
 import { NuevoNivelModal } from "@/components/planos/NuevoNivelModal";
 import { PlanoViewer } from "@/components/planos/PlanoViewer";
 import {
   DEMO_UPDATED_EVENT,
+  addDemoDepartamentoToNivel,
+  applyDemoFechaEntregaToElementos,
   createElemento as createDemoElemento,
   createPlano as createDemoPlano,
   deleteDemoDepartamento,
@@ -56,6 +66,7 @@ import {
   loadDemoState,
   renameDemoDepartamento,
   setDemoDepartamentoTipologia,
+  setDemoFechaEntregaDefault,
   updateDemoPlano,
   updateElementoEstado as updateDemoElementoEstado,
   updateElementoUbicacion as updateDemoElementoUbicacion,
@@ -319,6 +330,8 @@ export function ObraDetalleClient({
   const [nuevoDeptoModalOpen, setNuevoDeptoModalOpen] = useState(false);
   const [nuevoDeptoInput, setNuevoDeptoInput] = useState("");
   const [nuevoDeptoTipologia, setNuevoDeptoTipologia] = useState("");
+  const [nuevoDeptoFechaEntrega, setNuevoDeptoFechaEntrega] = useState("");
+  const [nuevoDeptoAplicarATodos, setNuevoDeptoAplicarATodos] = useState(false);
   const [nuevoDeptoFile, setNuevoDeptoFile] = useState<File | null>(null);
   const [nuevoDeptoPreviewUrl, setNuevoDeptoPreviewUrl] = useState<
     string | null
@@ -366,6 +379,7 @@ export function ObraDetalleClient({
   const [nuevoNivelOpen, setNuevoNivelOpen] = useState(false);
   const [mobileViewerOpen, setMobileViewerOpen] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [drawerMode, setDrawerMode] = useState<ElementoActionMode>("edit");
   const [quickPopoverOpen, setQuickPopoverOpen] = useState(false);
   const [elementoMenu, setElementoMenu] = useState<{
     elemento: Elemento;
@@ -390,6 +404,7 @@ export function ObraDetalleClient({
   const [newDepartamento, setNewDepartamento] = useState("");
   const [newZona, setNewZona] = useState("Norte");
   const [newDimensiones, setNewDimensiones] = useState("2400 x 1500 mm");
+  const [newEspecificacion, setNewEspecificacion] = useState("");
   const [newResponsable, setNewResponsable] = useState("Cuadrilla Alpha");
   const [creatingElemento, setCreatingElemento] = useState(false);
 
@@ -524,6 +539,13 @@ export function ObraDetalleClient({
     for (const el of elementosDelNivel) {
       set.add(normalizeDepartamento(el.departamento));
     }
+    if (isDemoMode && activePlano && typeof window !== "undefined") {
+      const state = loadDemoState();
+      const key = `${proyectoActivo.id}::${activePlano.piso.trim().toLowerCase()}`;
+      for (const dep of state.departamentosPorNivel?.[key] ?? []) {
+        if (dep.trim()) set.add(dep.trim());
+      }
+    }
     for (const dep of customDepartamentos) {
       if (dep.trim()) set.add(dep.trim());
     }
@@ -532,7 +554,7 @@ export function ObraDetalleClient({
       if (b === DEPARTAMENTO_SIN_ASIGNAR) return -1;
       return a.localeCompare(b, "es", { numeric: true });
     });
-  }, [elementosDelNivel, customDepartamentos]);
+  }, [elementosDelNivel, customDepartamentos, isDemoMode, activePlano, proyectoActivo.id]);
 
   const departamentosSugeridosParaInput = useMemo(() => {
     const set = new Set<string>([
@@ -623,6 +645,8 @@ export function ObraDetalleClient({
     }
     setNuevoDeptoInput("");
     setNuevoDeptoTipologia("");
+    setNuevoDeptoFechaEntrega("");
+    setNuevoDeptoAplicarATodos(false);
     setNuevoDeptoFile(null);
     setNuevoDeptoPreviewUrl(null);
     setNuevoDeptoUrlInput("");
@@ -768,6 +792,7 @@ export function ObraDetalleClient({
       }
     }
 
+    const targetPiso = activePlano?.piso ?? "Piso 01";
     const nextTipologia =
       nuevoDeptoTipologia.trim() || inferTipologiaDepartamento(depClean);
     setTipologiasMap((prev) => ({
@@ -775,7 +800,45 @@ export function ObraDetalleClient({
       [depClean.toLowerCase()]: nextTipologia,
     }));
     if (isDemoMode) {
+      addDemoDepartamentoToNivel(proyectoActivo.id, targetPiso, depClean);
       setDemoDepartamentoTipologia(proyectoActivo.id, depClean, nextTipologia);
+    }
+    if (nuevoDeptoFechaEntrega.trim()) {
+      const fechaClean = nuevoDeptoFechaEntrega.trim();
+      if (isDemoMode) {
+        setDemoFechaEntregaDefault(
+          `${proyectoActivo.id}::${targetPiso.trim().toLowerCase()}::${depClean.toLowerCase()}`,
+          fechaClean
+        );
+      }
+      if (nuevoDeptoAplicarATodos) {
+        if (isDemoMode) {
+          applyDemoFechaEntregaToElementos(proyectoActivo.id, fechaClean, {
+            piso: targetPiso,
+            departamento: depClean,
+          });
+        } else {
+          const supabase = tryCreateBrowserClient();
+          if (supabase) {
+            await supabase
+              .from("elementos")
+              .update({ fecha_programada: fechaClean })
+              .eq("proyecto_id", proyectoActivo.id)
+              .eq("piso", targetPiso)
+              .eq("departamento", depClean);
+          }
+        }
+        const nowIso = new Date().toISOString();
+        setElementos((prev) =>
+          prev.map((el) =>
+            el.piso.trim().toLowerCase() === targetPiso.trim().toLowerCase() &&
+            normalizeDepartamento(el.departamento).toLowerCase() ===
+              depClean.toLowerCase()
+              ? { ...el, fecha_programada: fechaClean, updated_at: nowIso }
+              : el
+          )
+        );
+      }
     }
     setCustomDepartamentos((prev) =>
       prev.includes(depClean) ? prev : [...prev, depClean]
@@ -1210,6 +1273,7 @@ export function ObraDetalleClient({
         ? activeDepartamento
         : ""
     );
+    setNewEspecificacion("");
   }
 
   async function handleCreateElemento(e: React.FormEvent) {
@@ -1224,22 +1288,38 @@ export function ObraDetalleClient({
         ? crypto.randomUUID()
         : `el-${Date.now()}`;
 
+    const pisoClean = activePlano?.piso ?? "Piso 01";
+    const defaultFechaProgramada = (() => {
+      if (!isDemoMode || typeof window === "undefined") {
+        return proyectoActivo.fecha_entrega_estimada ?? null;
+      }
+      const state = loadDemoState();
+      const defaults = state.fechasEntregaDefaults ?? {};
+      if (departamentoClean) {
+        const depKey = `${proyectoActivo.id}::${pisoClean.trim().toLowerCase()}::${departamentoClean.toLowerCase()}`;
+        if (defaults[depKey]) return defaults[depKey];
+      }
+      const nivelKey = `${proyectoActivo.id}::${pisoClean.trim().toLowerCase()}`;
+      if (defaults[nivelKey]) return defaults[nivelKey];
+      return defaults[proyectoActivo.id] ?? null;
+    })();
+
     const nuevoElemento: Elemento = {
       id: tempId,
       proyecto_id: proyectoActivo.id,
       plano_id: activePlano?.id ?? null,
       codigo: codigoClean,
       tipo: newTipo,
-      piso: activePlano?.piso ?? "Piso 01",
+      piso: pisoClean,
       zona: newZona.trim() || "General",
       departamento: departamentoClean,
       dimensiones: newDimensiones.trim() || "Por definir",
-      especificacion: null,
+      especificacion: newEspecificacion.trim() || null,
       estado: "pendiente",
       pos_x: pendingCoords.posX,
       pos_y: pendingCoords.posY,
       responsable: newResponsable.trim() || null,
-      fecha_programada: null,
+      fecha_programada: defaultFechaProgramada,
       fecha_instalacion: null,
       motivo_retraso: null,
       dias_retraso: 0,
@@ -1257,13 +1337,15 @@ export function ObraDetalleClient({
           plano_id: activePlano?.id ?? null,
           codigo: codigoClean,
           tipo: newTipo,
-          piso: activePlano?.piso ?? "Piso 01",
+          piso: pisoClean,
           zona: newZona.trim() || "General",
           departamento: departamentoClean,
           dimensiones: newDimensiones.trim() || "Por definir",
+          especificacion: newEspecificacion.trim() || null,
           pos_x: pendingCoords.posX,
           pos_y: pendingCoords.posY,
           responsable: newResponsable.trim() || null,
+          fecha_programada: defaultFechaProgramada,
         },
         "Elemento creado y ubicado en plano (Modo Demo)"
       );
@@ -1295,10 +1377,12 @@ export function ObraDetalleClient({
           zona: nuevoElemento.zona,
           departamento: nuevoElemento.departamento,
           dimensiones: nuevoElemento.dimensiones,
+          especificacion: nuevoElemento.especificacion,
           estado: nuevoElemento.estado,
           pos_x: nuevoElemento.pos_x,
           pos_y: nuevoElemento.pos_y,
           responsable: nuevoElemento.responsable,
+          fecha_programada: nuevoElemento.fecha_programada,
         })
         .select()
         .single();
@@ -1507,13 +1591,50 @@ export function ObraDetalleClient({
     router.refresh();
   }
 
-  function handleNivelCreated(nuevoPlano: Plano) {
+  async function handleNivelCreated(
+    nuevoPlano: Plano,
+    options?: { fechaEntrega: string | null; aplicarATodos: boolean }
+  ) {
     setPlanosList((prev) => {
       const next = prev.some((p) => p.id === nuevoPlano.id)
         ? prev.map((p) => (p.id === nuevoPlano.id ? nuevoPlano : p))
         : [...prev, nuevoPlano];
       return sortPlanosPorPiso(next);
     });
+    if (options?.fechaEntrega) {
+      const fechaClean = options.fechaEntrega.trim();
+      if (isDemoMode) {
+        setDemoFechaEntregaDefault(
+          `${proyectoActivo.id}::${nuevoPlano.piso.trim().toLowerCase()}`,
+          fechaClean
+        );
+      }
+      if (options.aplicarATodos) {
+        if (isDemoMode) {
+          applyDemoFechaEntregaToElementos(proyectoActivo.id, fechaClean, {
+            piso: nuevoPlano.piso,
+          });
+        } else {
+          const supabase = tryCreateBrowserClient();
+          if (supabase) {
+            await supabase
+              .from("elementos")
+              .update({ fecha_programada: fechaClean })
+              .eq("proyecto_id", proyectoActivo.id)
+              .eq("piso", nuevoPlano.piso);
+          }
+        }
+        const nowIso = new Date().toISOString();
+        setElementos((prev) =>
+          prev.map((el) =>
+            el.piso.trim().toLowerCase() ===
+            nuevoPlano.piso.trim().toLowerCase()
+              ? { ...el, fecha_programada: fechaClean, updated_at: nowIso }
+              : el
+          )
+        );
+      }
+    }
     setActivePlanoId(nuevoPlano.id);
     setDepartamentoFiltro("todos");
     setSelectedElementoId(null);
@@ -2185,6 +2306,9 @@ export function ObraDetalleClient({
 
                   {/* Desglose de estados apilado */}
                   <div className="border-t border-slate-200/80 dark:border-slate-800 pt-3.5 space-y-2.5">
+                    <p className="text-xs font-bold text-slate-900 dark:text-white tabular-nums">
+                      Total {resumenObra.total} elementos
+                    </p>
                     {(
                       [
                         {
@@ -2870,11 +2994,11 @@ export function ObraDetalleClient({
               </HorizontalScrollStrip>
             </div>
 
-            {/* Pantalla dividida: Plano del departamento (izq) + Tabla de elementos (der) */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+            {/* Plano del departamento (100% ancho) + Tabla de elementos debajo */}
+            <div className="space-y-4">
               <div
                 ref={viewerSectionRef}
-                className="lg:col-span-7 min-w-0 relative"
+                className="w-full min-w-0 relative"
               >
                 <PlanoViewer
                   plano={activeDepartamentoPlano ?? activePlano}
@@ -2986,7 +3110,7 @@ export function ObraDetalleClient({
                 )}
               </div>
 
-              <section className="lg:col-span-5 min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
+              <section className="w-full min-w-0 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-xs">
                 <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
                   <div className="min-w-0">
                     <h3 className="text-sm font-semibold text-slate-900 dark:text-white truncate">
@@ -3050,6 +3174,12 @@ export function ObraDetalleClient({
                           <th className="py-2.5 px-3 whitespace-nowrap">
                             Medidas
                           </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Especificaciones
+                          </th>
+                          <th className="py-2.5 px-3 whitespace-nowrap">
+                            Responsable
+                          </th>
                           <th className="py-2.5 px-3 whitespace-nowrap text-right">
                             Acción
                           </th>
@@ -3061,6 +3191,16 @@ export function ObraDetalleClient({
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
                           const isSelected = selectedElementoId === el.id;
+                          const TipoIcon =
+                            el?.tipo === "puerta"
+                              ? DoorOpen
+                              : el?.tipo === "mampara"
+                              ? Columns2
+                              : el?.tipo === "muro_cortina"
+                              ? Grid2x2
+                              : el?.tipo === "baranda"
+                              ? Layers
+                              : AppWindow;
 
                           return (
                             <tr
@@ -3081,7 +3221,10 @@ export function ObraDetalleClient({
                                 {el.codigo}
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
-                                {tipoMeta.label}
+                                <span className="inline-flex items-center gap-1.5">
+                                  <TipoIcon className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                                  <span>{tipoMeta.label}</span>
+                                </span>
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap">
                                 <span
@@ -3096,6 +3239,14 @@ export function ObraDetalleClient({
                               <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
                                 {el.dimensiones || "—"}
                               </td>
+                              <td className="py-2.5 px-3 max-w-[260px] text-[11px] text-slate-600 dark:text-slate-300">
+                                <p className="line-clamp-2">
+                                  {el.especificacion?.trim() || "—"}
+                                </p>
+                              </td>
+                              <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-600 dark:text-slate-300">
+                                {el.responsable?.trim() || "—"}
+                              </td>
                               <td className="py-2.5 px-3 whitespace-nowrap text-right">
                                 <button
                                   type="button"
@@ -3106,7 +3257,7 @@ export function ObraDetalleClient({
                                       e.currentTarget.getBoundingClientRect();
                                     const spaceBelow =
                                       window.innerHeight - rect.bottom;
-                                    const openUp = spaceBelow < 115;
+                                    const openUp = spaceBelow < 165;
                                     setElementoMenu((prev) =>
                                       prev?.elemento.id === el.id
                                         ? null
@@ -3118,8 +3269,8 @@ export function ObraDetalleClient({
                                             left: Math.max(
                                               8,
                                               Math.min(
-                                                rect.right - 112,
-                                                window.innerWidth - 120
+                                                rect.right - 160,
+                                                window.innerWidth - 168
                                               )
                                             ),
                                             openUp,
@@ -3343,6 +3494,17 @@ export function ObraDetalleClient({
               }
               onEditElemento={(el) => {
                 setSelectedElementoId(el.id);
+                setDrawerMode("edit");
+                setDrawerOpen(true);
+              }}
+              onNotaElemento={(el) => {
+                setSelectedElementoId(el.id);
+                setDrawerMode("nota");
+                setDrawerOpen(true);
+              }}
+              onHistorialElemento={(el) => {
+                setSelectedElementoId(el.id);
+                setDrawerMode("historial");
                 setDrawerOpen(true);
               }}
               onDeleteElemento={(el) => {
@@ -3368,15 +3530,19 @@ export function ObraDetalleClient({
                 setRelocatingElementoId(null);
                 setPlacementMode(false);
                 setActiveTab("planos");
-                if (typeof window !== "undefined" && window.innerWidth < 768) {
-                  setMobileViewerOpen(true);
+                if (typeof window !== "undefined") {
+                  if (window.innerWidth < 768) {
+                    setMobileViewerOpen(true);
+                  } else {
+                    setTimeout(() => {
+                      viewerSectionRef.current?.scrollIntoView({
+                        behavior: "smooth",
+                        block: "nearest",
+                      });
+                    }, 80);
+                  }
                 }
               }}
-            />
-            <TablaRetrasos
-              elementos={elementos}
-              proyectos={[proyectoActivo]}
-              initialFilter="todos"
             />
           </div>
         )}
@@ -3593,6 +3759,33 @@ export function ObraDetalleClient({
               />
             </div>
 
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                Fecha de entrega (opcional)
+              </label>
+              <input
+                type="date"
+                value={nuevoDeptoFechaEntrega}
+                onChange={(e) => setNuevoDeptoFechaEntrega(e.target.value)}
+                className="w-full h-9 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs text-slate-900 dark:text-slate-100"
+              />
+              {nuevoDeptoFechaEntrega && (
+                <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer select-none pt-0.5">
+                  <input
+                    type="checkbox"
+                    checked={nuevoDeptoAplicarATodos}
+                    onChange={(e) =>
+                      setNuevoDeptoAplicarATodos(e.target.checked)
+                    }
+                    className="rounded border-slate-300 dark:border-slate-600 text-sky-600 focus:ring-sky-500"
+                  />
+                  <span>
+                    Aplicar a todos los elementos de este departamento
+                  </span>
+                </label>
+              )}
+            </div>
+
             <div className="space-y-2">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
                 Plano del departamento (opcional)
@@ -3752,44 +3945,27 @@ export function ObraDetalleClient({
 
               <div className="col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Departamento / ambiente
-                </label>
-                <input
-                  type="text"
-                  list="nuevo-elemento-departamentos"
-                  value={newDepartamento}
-                  onChange={(e) => setNewDepartamento(e.target.value)}
-                  placeholder="Ej. Dpto. 201, Áreas Comunes, Fachada"
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
-                />
-                <datalist id="nuevo-elemento-departamentos">
-                  {departamentosSugeridosParaInput.map((dep) => (
-                    <option key={dep} value={dep} />
-                  ))}
-                </datalist>
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
-                  Zona / Frente
-                </label>
-                <input
-                  type="text"
-                  value={newZona}
-                  onChange={(e) => setNewZona(e.target.value)}
-                  className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
                   Dimensiones
                 </label>
                 <input
                   type="text"
                   value={newDimensiones}
                   onChange={(e) => setNewDimensiones(e.target.value)}
+                  placeholder="Ej. 2400 x 1500 mm"
                   className="w-full h-10 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
+                />
+              </div>
+
+              <div className="col-span-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                  Especificaciones
+                </label>
+                <textarea
+                  rows={2}
+                  value={newEspecificacion}
+                  onChange={(e) => setNewEspecificacion(e.target.value)}
+                  placeholder="Ej. Serie 62 aluminio anodizado negro, vidrio templado 8 mm..."
+                  className="w-full p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm text-slate-900 dark:text-slate-100"
                 />
               </div>
             </div>
@@ -3893,11 +4069,12 @@ export function ObraDetalleClient({
         </div>
       )}
 
-      {/* Drawer táctil de detalle (solo se abre al elegir Editar) */}
+      {/* Ventana de acción de elemento (Editar / Nueva nota / Ver historial) */}
       <ElementoDrawer
         elemento={drawerOpen ? selectedElemento : null}
         historial={historial}
         isDemoMode={isDemoMode}
+        mode={drawerMode}
         onClose={() => setDrawerOpen(false)}
         onUpdateElemento={handleUpdateElemento}
       />
@@ -4445,7 +4622,7 @@ export function ObraDetalleClient({
               left: elementoMenu.left,
               transform: elementoMenu.openUp ? "translateY(-100%)" : undefined,
             }}
-            className="z-50 w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
+            className="z-50 w-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
           >
             <button
               type="button"
@@ -4453,12 +4630,41 @@ export function ObraDetalleClient({
                 const target = elementoMenu.elemento;
                 setElementoMenu(null);
                 setSelectedElementoId(target.id);
+                setDrawerMode("edit");
                 setDrawerOpen(true);
               }}
-              className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+              className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5" />
               Editar
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = elementoMenu.elemento;
+                setElementoMenu(null);
+                setSelectedElementoId(target.id);
+                setDrawerMode("nota");
+                setDrawerOpen(true);
+              }}
+              className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+            >
+              <MessageSquarePlus className="h-3.5 w-3.5" />
+              Nueva nota
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const target = elementoMenu.elemento;
+                setElementoMenu(null);
+                setSelectedElementoId(target.id);
+                setDrawerMode("historial");
+                setDrawerOpen(true);
+              }}
+              className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+            >
+              <History className="h-3.5 w-3.5" />
+              Ver historial
             </button>
             <button
               type="button"
@@ -4467,9 +4673,9 @@ export function ObraDetalleClient({
                 setElementoMenu(null);
                 setConfirmDeleteTarget(target);
               }}
-              className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+              className="w-full px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5" />
               Eliminar
             </button>
           </div>,

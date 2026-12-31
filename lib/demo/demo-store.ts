@@ -79,6 +79,8 @@ export interface DemoState {
   empresaDemo: EmpresaInfo;
   usuariosDemo: EmpresaUsuarioPerfil[];
   tipologiasDepartamento?: Record<string, string>;
+  departamentosPorNivel?: Record<string, string[]>;
+  fechasEntregaDefaults?: Record<string, string>;
 }
 
 function getInitialDemoState(): DemoState {
@@ -96,6 +98,8 @@ function getInitialDemoState(): DemoState {
     empresaDemo: { ...MOCK_EMPRESA_DEMO },
     usuariosDemo: MOCK_USUARIOS_DEMO.map((u) => ({ ...u })),
     tipologiasDepartamento: {},
+    departamentosPorNivel: {},
+    fechasEntregaDefaults: {},
   };
 }
 
@@ -202,6 +206,16 @@ export function loadDemoState(): DemoState {
         parsed.tipologiasDepartamento &&
         typeof parsed.tipologiasDepartamento === "object"
           ? parsed.tipologiasDepartamento
+          : {},
+      departamentosPorNivel:
+        parsed.departamentosPorNivel &&
+        typeof parsed.departamentosPorNivel === "object"
+          ? parsed.departamentosPorNivel
+          : {},
+      fechasEntregaDefaults:
+        parsed.fechasEntregaDefaults &&
+        typeof parsed.fechasEntregaDefaults === "object"
+          ? parsed.fechasEntregaDefaults
           : {},
     };
 
@@ -555,6 +569,74 @@ export function setDemoDepartamentoTipologia(
   });
 }
 
+export function addDemoDepartamentoToNivel(
+  proyectoId: string,
+  piso: string,
+  dep: string
+): void {
+  const cleanPiso = piso.trim().toLowerCase();
+  const cleanDep = dep.trim();
+  if (!cleanPiso || !cleanDep) return;
+  const state = loadDemoState();
+  const key = `${proyectoId}::${cleanPiso}`;
+  const current = state.departamentosPorNivel?.[key] ?? [];
+  if (current.includes(cleanDep)) return;
+  saveDemoState({
+    ...state,
+    departamentosPorNivel: {
+      ...(state.departamentosPorNivel ?? {}),
+      [key]: [...current, cleanDep],
+    },
+  });
+}
+
+export function setDemoFechaEntregaDefault(
+  scopeKey: string,
+  fecha: string | null
+): void {
+  const state = loadDemoState();
+  const next = { ...(state.fechasEntregaDefaults ?? {}) };
+  if (fecha && fecha.trim()) {
+    next[scopeKey] = fecha.trim();
+  } else {
+    delete next[scopeKey];
+  }
+  saveDemoState({
+    ...state,
+    fechasEntregaDefaults: next,
+  });
+}
+
+export function applyDemoFechaEntregaToElementos(
+  proyectoId: string,
+  fecha: string,
+  filter?: { piso?: string; departamento?: string }
+): void {
+  const cleanFecha = fecha.trim();
+  if (!cleanFecha) return;
+  const state = loadDemoState();
+  const nowIso = new Date().toISOString();
+  const pisoNorm = filter?.piso?.trim().toLowerCase();
+  const depNorm = filter?.departamento?.trim().toLowerCase();
+
+  const nextElementos = state.elementos.map((el) => {
+    if (el.proyecto_id !== proyectoId) return el;
+    if (pisoNorm && el.piso.trim().toLowerCase() !== pisoNorm) return el;
+    if (
+      depNorm &&
+      (el.departamento?.trim() || "Sin asignar").toLowerCase() !== depNorm
+    ) {
+      return el;
+    }
+    return { ...el, fecha_programada: cleanFecha, updated_at: nowIso };
+  });
+
+  saveDemoState({
+    ...state,
+    elementos: nextElementos,
+  });
+}
+
 export function renameDemoDepartamento(
   planoId: string,
   oldDep: string,
@@ -637,6 +719,7 @@ export interface CreateDemoElementoInput {
   pos_x: number;
   pos_y: number;
   responsable?: string | null;
+  fecha_programada?: string | null;
   observaciones?: string | null;
 }
 
@@ -669,7 +752,7 @@ export function createElemento(
     pos_x: input.pos_x,
     pos_y: input.pos_y,
     responsable: input.responsable ?? null,
-    fecha_programada: null,
+    fecha_programada: input.fecha_programada ?? null,
     fecha_instalacion: null,
     motivo_retraso: null,
     dias_retraso: 0,

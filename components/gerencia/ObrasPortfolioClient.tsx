@@ -467,6 +467,7 @@ export function ObrasPortfolioClient({
         isOpen={nuevaObraOpen}
         isDemoMode={isDemoMode}
         clientes={clientesList}
+        existingCount={proyectosList.length}
         onClose={() => setNuevaObraOpen(false)}
         onCreated={handleObraCreada}
       />

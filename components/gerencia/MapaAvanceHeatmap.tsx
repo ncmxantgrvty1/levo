@@ -4,8 +4,10 @@ import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   AlertTriangle,
+  History,
   Layers,
   MapPin,
+  MessageSquarePlus,
   MoreVertical,
   Pencil,
   Trash2,
@@ -28,6 +30,8 @@ interface MapaAvanceHeatmapProps {
   elementos: Elemento[];
   getTipologia?: (elemento: Elemento) => string;
   onEditElemento: (elemento: Elemento) => void;
+  onNotaElemento?: (elemento: Elemento) => void;
+  onHistorialElemento?: (elemento: Elemento) => void;
   onDeleteElemento: (elemento: Elemento) => void;
   onJumpToPlano: (opts: {
     piso: string;
@@ -62,6 +66,8 @@ export function MapaAvanceHeatmap({
   elementos,
   getTipologia,
   onEditElemento,
+  onNotaElemento,
+  onHistorialElemento,
   onDeleteElemento,
   onJumpToPlano,
 }: MapaAvanceHeatmapProps) {
@@ -406,153 +412,138 @@ export function MapaAvanceHeatmap({
         </div>
       )}
 
-      {/* Drawer / Panel de detalle al hacer clic en una celda */}
+      {/* Tabla de detalle al hacer clic en una celda (ubicada debajo de la matriz) */}
       {selectedCell && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end bg-slate-950/50"
-          onClick={() => setSelectedCell(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg h-full bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-2xl flex flex-col"
-          >
-            <div className="px-4 sm:px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <div className="flex items-center gap-2 text-xs text-sky-600 dark:text-sky-400 font-semibold">
-                  <Layers className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{selectedCell.piso}</span>
-                </div>
-                <h3 className="text-base font-bold text-slate-900 dark:text-white truncate">
+        <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 space-y-0.5">
+              <div className="flex items-center gap-2 text-xs text-sky-600 dark:text-sky-400 font-semibold">
+                <Layers className="h-3.5 w-3.5 shrink-0" />
+                <span className="truncate">{selectedCell.piso}</span>
+                <span className="text-slate-300 dark:text-slate-600">·</span>
+                <span className="text-slate-900 dark:text-white font-bold truncate">
                   {selectedCell.groupLabel}
-                </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
-                  {selectedCellItems.length}{" "}
-                  {selectedCellItems.length === 1 ? "elemento" : "elementos"} ·{" "}
-                  {selectedCellResumen.avancePonderadoPct}% avance ponderado
-                </p>
+                </span>
               </div>
-
-              <div className="flex items-center gap-1.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const targetPiso = selectedCell.piso;
-                    const targetDep = selectedCellItems[0]
-                      ? normalizeDepartamento(selectedCellItems[0].departamento)
-                      : undefined;
-                    setSelectedCell(null);
-                    onJumpToPlano({
-                      piso: targetPiso,
-                      departamento: targetDep,
-                    });
-                  }}
-                  className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold transition-colors"
-                >
-                  <MapPin className="h-3.5 w-3.5" />
-                  Ir al plano
-                </button>
-                <button
-                  type="button"
-                  aria-label="Cerrar detalle"
-                  onClick={() => setSelectedCell(null)}
-                  className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
+              <p className="text-xs text-slate-500 dark:text-slate-400 tabular-nums">
+                {selectedCellItems.length}{" "}
+                {selectedCellItems.length === 1 ? "elemento" : "elementos"} ·{" "}
+                {selectedCellResumen.avancePonderadoPct}% avance ponderado
+              </p>
             </div>
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-5">
-              {selectedCellItems.length === 0 ? (
-                <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-8">
-                  No hay elementos en este cruce.
-                </p>
-              ) : (
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                        <th className="py-2 px-3 whitespace-nowrap">Código</th>
-                        <th className="py-2 px-3 whitespace-nowrap">Tipo</th>
-                        <th className="py-2 px-3 whitespace-nowrap">Estado</th>
-                        <th className="py-2 px-3 whitespace-nowrap">Medidas</th>
-                        <th className="py-2 px-3 whitespace-nowrap text-right">
-                          Acciones
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                      {selectedCellItems.map((el) => {
-                        const meta = getEstadoMeta(el.estado);
-                        const tipoMeta = getTipoMeta(el.tipo);
-                        return (
-                          <tr
-                            key={el.id}
-                            className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
-                          >
-                            <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 dark:text-white">
-                              {el.codigo}
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                              {tipoMeta.label}
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap">
-                              <span
-                                className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${meta.badgeClass}`}
-                              >
-                                <span
-                                  className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
-                                />
-                                {meta.label}
-                              </span>
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
-                              {el.dimensiones || "—"}
-                            </td>
-                            <td className="py-2.5 px-3 whitespace-nowrap text-right">
-                              <button
-                                type="button"
-                                aria-label={`Acciones de ${el.codigo}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  const rect =
-                                    e.currentTarget.getBoundingClientRect();
-                                  const spaceBelow =
-                                    window.innerHeight - rect.bottom;
-                                  const openUp = spaceBelow < 115;
-                                  setRowMenu((prev) =>
-                                    prev?.elemento.id === el.id
-                                      ? null
-                                      : {
-                                          elemento: el,
-                                          top: openUp
-                                            ? rect.top - 4
-                                            : rect.bottom + 4,
-                                          left: Math.max(
-                                            8,
-                                            Math.min(
-                                              rect.right - 112,
-                                              window.innerWidth - 120
-                                            )
-                                          ),
-                                          openUp,
-                                        }
-                                  );
-                                }}
-                                className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
-                              >
-                                <MoreVertical className="h-3.5 w-3.5" />
-                              </button>
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </div>
+            <button
+              type="button"
+              aria-label="Cerrar detalle"
+              onClick={() => setSelectedCell(null)}
+              className="p-1.5 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
+
+          {selectedCellItems.length === 0 ? (
+            <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-6">
+              No hay elementos en este cruce.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+              <table className="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/60 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                    <th className="py-2 px-3 whitespace-nowrap">Código</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Tipo</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Estado</th>
+                    <th className="py-2 px-3 whitespace-nowrap">Medidas</th>
+                    <th className="py-2 px-3 whitespace-nowrap">
+                      Especificaciones
+                    </th>
+                    <th className="py-2 px-3 whitespace-nowrap">
+                      Responsable
+                    </th>
+                    <th className="py-2 px-3 whitespace-nowrap text-right">
+                      Acción
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {selectedCellItems.map((el) => {
+                    const meta = getEstadoMeta(el.estado);
+                    const tipoMeta = getTipoMeta(el.tipo);
+                    return (
+                      <tr
+                        key={el.id}
+                        className="hover:bg-slate-50 dark:hover:bg-slate-800/40"
+                      >
+                        <td className="py-2.5 px-3 whitespace-nowrap font-semibold text-slate-900 dark:text-white">
+                          {el.codigo}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
+                          {tipoMeta.label}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border ${meta.badgeClass}`}
+                          >
+                            <span
+                              className={`h-1.5 w-1.5 rounded-full ${meta.dotClass}`}
+                            />
+                            {meta.label}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                          {el.dimensiones || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 max-w-[220px] text-[11px] text-slate-600 dark:text-slate-300">
+                          <p className="line-clamp-2">
+                            {el.especificacion?.trim() || "—"}
+                          </p>
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-[11px] text-slate-600 dark:text-slate-300">
+                          {el.responsable?.trim() || "—"}
+                        </td>
+                        <td className="py-2.5 px-3 whitespace-nowrap text-right">
+                          <button
+                            type="button"
+                            aria-label={`Acciones de ${el.codigo}`}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              const rect =
+                                e.currentTarget.getBoundingClientRect();
+                              const spaceBelow =
+                                window.innerHeight - rect.bottom;
+                              const openUp = spaceBelow < 195;
+                              setRowMenu((prev) =>
+                                prev?.elemento.id === el.id
+                                  ? null
+                                  : {
+                                      elemento: el,
+                                      top: openUp
+                                        ? rect.top - 4
+                                        : rect.bottom + 4,
+                                      left: Math.max(
+                                        8,
+                                        Math.min(
+                                          rect.right - 160,
+                                          window.innerWidth - 168
+                                        )
+                                      ),
+                                      openUp,
+                                    }
+                              );
+                            }}
+                            className="p-1 rounded-lg border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          >
+                            <MoreVertical className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
       {rowMenu &&
@@ -566,7 +557,7 @@ export function MapaAvanceHeatmap({
               left: rowMenu.left,
               transform: rowMenu.openUp ? "translateY(-100%)" : undefined,
             }}
-            className="z-[60] w-28 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
+            className="z-[60] w-40 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-lg py-1 text-left"
           >
             <button
               type="button"
@@ -575,10 +566,54 @@ export function MapaAvanceHeatmap({
                 setRowMenu(null);
                 onEditElemento(target);
               }}
-              className="w-full px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-1.5"
+              className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
             >
-              <Pencil className="h-3 w-3" />
+              <Pencil className="h-3.5 w-3.5" />
               Editar
+            </button>
+            {onNotaElemento && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rowMenu.elemento;
+                  setRowMenu(null);
+                  onNotaElemento(target);
+                }}
+                className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+              >
+                <MessageSquarePlus className="h-3.5 w-3.5" />
+                Nueva nota
+              </button>
+            )}
+            {onHistorialElemento && (
+              <button
+                type="button"
+                onClick={() => {
+                  const target = rowMenu.elemento;
+                  setRowMenu(null);
+                  onHistorialElemento(target);
+                }}
+                className="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 flex items-center gap-2"
+              >
+                <History className="h-3.5 w-3.5" />
+                Ver historial
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                const target = rowMenu.elemento;
+                setRowMenu(null);
+                onJumpToPlano({
+                  piso: target.piso,
+                  departamento: normalizeDepartamento(target.departamento),
+                  elemento: target,
+                });
+              }}
+              className="w-full px-3 py-1.5 text-xs font-medium text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/50 flex items-center gap-2"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              Ir al plano
             </button>
             <button
               type="button"
@@ -587,9 +622,9 @@ export function MapaAvanceHeatmap({
                 setRowMenu(null);
                 onDeleteElemento(target);
               }}
-              className="w-full px-2.5 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-1.5"
+              className="w-full px-3 py-1.5 text-xs font-medium text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center gap-2"
             >
-              <Trash2 className="h-3 w-3" />
+              <Trash2 className="h-3.5 w-3.5" />
               Eliminar
             </button>
           </div>,
