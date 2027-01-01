@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { createPortal } from "react-dom";
+import { ElementoTipoIcon } from "@/components/ElementoTipoIcon";
 import {
   AlertTriangle,
   History,
@@ -479,7 +480,13 @@ export function MapaAvanceHeatmap({
                           {el.codigo}
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap text-slate-600 dark:text-slate-300">
-                          {tipoMeta.label}
+                          <span className="inline-flex items-center gap-1.5">
+                            <ElementoTipoIcon
+                              tipo={el.tipo}
+                              className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
+                            />
+                            <span>{tipoMeta.label}</span>
+                          </span>
                         </td>
                         <td className="py-2.5 px-3 whitespace-nowrap">
                           <span

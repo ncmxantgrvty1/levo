@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  AppWindow,
   ArrowLeft,
   Building,
   Building2,
@@ -17,10 +16,7 @@ import {
   ChevronRight,
   ClipboardList,
   Clock,
-  Columns2,
-  DoorOpen,
   FileText,
-  Grid2x2,
   History,
   ImageUp,
   Layers,
@@ -40,6 +36,7 @@ import {
   X,
 } from "lucide-react";
 import { AppShell } from "@/components/layout/AppShell";
+import { ElementoTipoIcon } from "@/components/ElementoTipoIcon";
 import { AvanceProyeccionChart } from "@/components/gerencia/AvanceProyeccionChart";
 import { CargaResponsable } from "@/components/gerencia/CargaResponsable";
 import { IncidenciasManager } from "@/components/gerencia/IncidenciasManager";
@@ -3191,16 +3188,6 @@ export function ObraDetalleClient({
                           const tipoMeta = getTipoMeta(el?.tipo);
                           const isRelocating = relocatingElementoId === el.id;
                           const isSelected = selectedElementoId === el.id;
-                          const TipoIcon =
-                            el?.tipo === "puerta"
-                              ? DoorOpen
-                              : el?.tipo === "mampara"
-                              ? Columns2
-                              : el?.tipo === "muro_cortina"
-                              ? Grid2x2
-                              : el?.tipo === "baranda"
-                              ? Layers
-                              : AppWindow;
 
                           return (
                             <tr
@@ -3222,7 +3209,10 @@ export function ObraDetalleClient({
                               </td>
                               <td className="py-2.5 px-3 whitespace-nowrap text-slate-700 dark:text-slate-300">
                                 <span className="inline-flex items-center gap-1.5">
-                                  <TipoIcon className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500 shrink-0" />
+                                  <ElementoTipoIcon
+                                    tipo={el?.tipo ?? ""}
+                                    className="w-4 h-4 text-slate-500 dark:text-slate-400 shrink-0"
+                                  />
                                   <span>{tipoMeta.label}</span>
                                 </span>
                               </td>
